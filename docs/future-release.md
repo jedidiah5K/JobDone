@@ -73,6 +73,11 @@ Things Job wants added when the App Store release is near. Nothing here is built
 - Blender renders it on a plain background with the worked muscles lit in the theme colour. One template, no hand editing per video.
 - Replaces the current "no exercise pictures" rule.
 
+## From GymMane (Job, 5 Dec 2026)
+- **Exercise animations: parked.** Workout Guide drawings (CC BY-SA 4.0, 122 lifts) looked AI-made to Job; a home-made pictogram figure was tried and turned down. Ideas if it comes back: paid packs (MoveKit, WorkoutLabs, RepDB) once money is allowed, or the Everkinetic hand-drawn set.
+- **Needs the native app (Capacitor):** Health Connect / Apple Health in and out, Home Screen widgets, NFC sticker that opens today's workout.
+- **22 languages:** every string in app.js needs pulling out first; big job.
+
 ## App Store release checklist (from earlier notes)
 - In-app purchases for paid features (no web checkout), Restore Purchases, trial timeline on the paywall with the day-5 reminder actually sent.
 - Native app wrapper, Sign in with Apple if any social login, demo login for reviewers, works on iPad.

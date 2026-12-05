@@ -511,8 +511,11 @@ function ix() {
 // At your main gym, other gyms never move your numbers. Sessions with no gym count as the main gym.
 const gymBucket = wid => { const w = S.workouts[wid], m = gymMainId(); return w && w.gym && w.gym !== m ? w.gym : 'main'; };
 const curBucket = () => { if (!A || !A.gym) return 'main'; const m = gymMainId(); return m && A.gym !== m ? A.gym : 'main'; };
+// Sessions in a deload week never become "last time", so a light week doesn't drag your numbers down (GymMane idea, Job 5 Dec).
+const isDeload = date => (S.profile.deloadWeeks || []).includes(mondayOf(date));
 const lastSession = name => {
-  const h = ix().hist[name]; if (!h || !h.length) return null;
+  let h = ix().hist[name]; if (!h || !h.length) return null;
+  if ((S.profile.deloadWeeks || []).length) { const n = h.filter(x => !isDeload(x.date)); if (n.length) h = n; }
   if (!A || !(S.workouts && Object.values(S.workouts).some(w => w.gym))) return h[h.length - 1];
   const b = curBucket(), at = k => { for (let i = h.length - 1; i >= 0; i--) if (gymBucket(h[i].wid) === k) return h[i]; return null; };
   return at(b) || (b !== 'main' && at('main')) || h[h.length - 1];
@@ -1343,9 +1346,13 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-11-v210';
+const NEWS_ID = '2026-12-v234';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Pick muscles', 'Start a workout by tapping the muscles you want to train. You get a workout from the lifts you already do for them.'],
+  ['Deload week', 'Taking a lighter week? Turn on Deload week in Settings, Workouts. Those sessions won’t change your last-time numbers.'],
+  ['Rest-pause and cluster sets', 'Two new set types. Tap a set number to pick one.'],
+  ['Save for Strava', 'Tap ⋯ on a workout and pick Save for Strava, then upload the file on strava.com.'],
   ['Shorter tour', 'The tour is down to four stops. New people now log their first set during sign-up instead.'],
   ['Sign-up check', 'New accounts get a quick, mostly invisible check that keeps bots out. New people also get a few friendly nudges in their first two weeks if they go quiet, and can turn them off in Settings.'],
   ['Party extras', 'Send a 👊 or 🔥 to a friend, ask for a spot, and see their rest count down. If a friend just did the lift you’re on, their set shows under it, with a heads-up when you can leave the plates on. If whoever started the party leaves, someone else takes over.'],
@@ -2709,6 +2716,7 @@ function viewToday() {
 // Rest week (23 Oct): sick or away, the weekly streak holds. Apple added Pause Rings and Duolingo has streak freezes for the same reason.
 // Offered from Friday, only once a streak exists and this week has no workout yet; a rest week neither adds to nor breaks the streak.
 function restWeekLine(ws, done) {
+  if (isDeload(today())) return `<div class="row between mt2 cap rest-line"><span>Deload week. Light sessions won’t change your numbers.</span><button class="link" data-a="deload">Undo</button></div>`;
   const on = (S.profile.restWeeks || []).includes(ws);
   if (on) return `<div class="row between mt2 cap rest-line"><span>Rest week. Your streak is safe.</span><button class="link" data-a="restWeek" data-k="${ws}">Undo</button></div>`;
   if (done || daysBetween(ws, today()) < 4 || !ix().ws.some(w => !w.skipped && mondayOf(w.date) === addDays(ws, -7))) return '';
@@ -3241,6 +3249,7 @@ function meParts() {
     <label class="xr"><span class="grow">Rest between sets<span class="s">For every exercise. Change one from its ⋯ menu in a workout</span></span><select class="xr-in" id="set-rest" data-in="prof" data-f="defaultRest">${[60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600].concat(REST_OPTS_X(p.defaultRest)).sort((a, b) => a - b).map(v => `<option value="${v}" ${v === (p.defaultRest || 300) ? 'selected' : ''}>${clock(v)}</option>`).join('')}</select></label>
     <label class="xr"><span class="grow">Rest between sides<span class="s">Left to right on one-side lifts</span></span><select class="xr-in" id="set-unirest" data-in="uniRest">${[...new Set(UNI_OPTS.map(([v]) => v).concat(p.uniRest == null ? [] : [p.uniRest]))].sort((x, y) => x - y).map(v => `<option value="${v}" ${v === (p.uniRest == null ? 30 : p.uniRest) ? 'selected' : ''}>${v ? clock(v) : 'No timer'}</option>`).join('')}</select></label>
     ${srow("Today's targets", swi(on('noTargets'), 'pset', 'data-f="noTargets"'), 'Top of your rep range last time adds weight, otherwise one more rep')}
+    ${srow('Deload week', swi(isDeload(today()), 'deload'), 'This week only. Lighter sessions won’t change your last-time numbers')}
     ${p.noTargets ? '' : srow('Show the target line', swi(!!p.tgtLine, 'pset', 'data-f="tgtLine"'), 'A line under each lift saying what to aim for')}
     ${repRangeRow()}
     ${srow('Log how hard sets felt (RPE)', swi(!!p.rpe, 'pset', 'data-f="rpe"'), 'Tap 6 to 10 after each working set')}
@@ -4005,14 +4014,55 @@ function newExEntry(name, nSets, rest, tip, sp) {
   const pin = gymPin(name); if (pin) sets.forEach(t => { if (t.t !== 'warm') { t.w = pin; delete t.tg; } });
   return { name, rest: rest || S.profile.defaultRest, tip: tip || '', note: '', sets, key: uid() };
 }
-function startWorkout(splitId, date, practice) {
+function startWorkout(splitId, date, practice, lifts, title) {
   if (A) { openWk(); return; }
   const sp = splitId ? splitById(splitId) : null;
   A = { id: uid(), splitId: sp ? sp.id : null, splitName: sp ? sp.name : 'Workout', start: Date.now(), touched: Date.now(), ex: sp ? sp.ex.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, sp)) : [], orig: sp ? sp.ex.map(e => e.name) : [], view: 'log', ...(practice ? { practice: true } : {}) };
   if (date && date !== today()) A.date = date;
   if (GAME_ON && !practice) { const gc = gymOn() && gymCur(); if (gc) A.gym = gc.gym_id; if (sp && curBucket() !== 'main') A.ex = sp.ex.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, sp)); if (PARTY_NEXT) { A.party = PARTY_NEXT.slice(0, PARTY_MAX); A.partyHost = PARTY_HOST_NEXT || (USER && USER.id); PARTY_HOST_NEXT = null; A.turns = true; } }
   persist('jd/active'); openWk(); if (!practice) atGymAsk();
-  if (!sp) pickExercise(name => { A.ex.push(newExEntry(eqPref(name))); touchA(); });
+  if (lifts) { A.ex = lifts.map(n => newExEntry(eqPref(n), 3)); A.splitName = title || 'Workout'; touchA(); }
+  else if (!sp) pickExercise(name => { A.ex.push(newExEntry(eqPref(name))); touchA(); });
+}
+// Pick muscles (GymMane idea, Job 5 Dec): tap muscles on the body map, get a workout of lifts you already do for them,
+// then Job's foundation lifts, then the rest of the library. Bodyweight-only moves only if you've done them before.
+const musOf = x => (Object.entries(PK_MUS).find(([, v]) => v.slice(1).includes(x)) || [''])[0]; // PK_MUS is defined further down
+const FOUND = ['Chest Fly', 'Incline Press', 'Lat Pulldown', 'Wide-Grip Row', 'Close-Grip Row', 'Shoulder Press', 'Lateral Raise', 'Preacher Curl', 'Tricep Pushdown', 'Overhead Tricep Extension', 'Leg Press', 'Leg Extension', 'Leg Curl', 'Stiff-Leg Deadlift', 'Adductor', 'Abductor', 'Calf Raise'];
+function musclePlan(groups) {
+  const used = {}; for (const [n, h] of Object.entries(ix().hist)) { const b = baseName(n); used[b] = (used[b] || 0) + h.length; }
+  const per = groups.length === 1 ? 4 : groups.length === 2 ? 3 : Math.max(1, Math.floor(8 / groups.length));
+  const out = [];
+  for (const g of groups) {
+    const ok = n => exInfo(n).muscle === g && !out.includes(n);
+    const mine = Object.keys(used).filter(ok).sort((a, b) => used[b] - used[a]);
+    const rest = [...FOUND, ...LIB.filter(e => e.equip !== 'bodyweight').map(e => e.name)].filter(n => ok(n) && !mine.includes(n));
+    out.push(...[...new Set([...mine, ...rest])].slice(0, per));
+  }
+  return out.slice(0, 8);
+}
+function openMusclePick() {
+  if (!BODY) { howtoFor(''); return toast('Loading the body map, try again in a second.'); }
+  const sel = new Set();
+  const fig = (parts, outline, vb) => `<svg class="bm mp-fig" viewBox="${vb}"><path class="bm-o" d="${outline}"/>${parts.map(m => ['l', 'r'].map(sd => m[sd].map(d => `<path class="${musOf(m.s) ? 'bm-n mp-tap' : 'bm-n'}" ${musOf(m.s) ? `data-mg="${musOf(m.s)}"` : ''} d="${d}"/>`).join('')).join('')).join('')}</svg>`;
+  const sh = openSheet(`<div class="stack"><h2>Pick muscles</h2><div class="cap">Tap the front or back. Tap again to unpick.</div>
+    <div class="bm-row mp-row">${fig(BODY.f, BODY.of, '0 0 724 1448')}${fig(BODY.b, BODY.ob, '724 0 724 1448')}</div>
+    <div class="mp-chips" id="mp-chips"></div><div class="cap" id="mp-list"></div>
+    <button class="btn primary block" id="mp-go" disabled>Start workout</button></div>`, { label: 'Pick muscles', mount: b => {
+    const draw = () => {
+      b.querySelectorAll('[data-mg]').forEach(p => p.classList.toggle('bm-p', sel.has(p.dataset.mg)));
+      const gs = Object.keys(PK_MUS).filter(g => sel.has(g)), plan = musclePlan(gs);
+      b.querySelector('#mp-chips').innerHTML = gs.map(g => `<button class="pill" data-mg="${g}">${g} ✕</button>`).join('');
+      b.querySelector('#mp-list').textContent = plan.length ? plan.join(' · ') : '';
+      b.querySelector('#mp-go').disabled = !plan.length;
+    };
+    b.onclick = ev => {
+      const m = ev.target.closest('[data-mg]'); if (m) { const g = m.dataset.mg; if (sel.has(g)) sel.delete(g); else sel.add(g); return draw(); }
+      if (ev.target.closest('#mp-go')) {
+        const gs = Object.keys(PK_MUS).filter(g => sel.has(g)), plan = musclePlan(gs); if (!plan.length) return;
+        closeSheet(sh); startWorkout(null, null, false, plan, gs.join(' + '));
+      }
+    };
+  } });
 }
 // Tap a day: open what was logged that day, or log a workout for it.
 function openDay(d) {
@@ -4052,7 +4102,8 @@ function openWkDay() {
   } });
 }
 // Set types (Job, 8 Nov): the i next to SET explains them; tapping a set number picks one here, or removes the set
-const SET_TYPES = [['warm', 'W', 'Warm-up', 'A lighter set to get ready. It isn’t counted in your volume or PRs.'], ['work', '1', 'Working set', 'A normal set. These count towards everything.'], ['fail', 'F', 'To failure', 'You kept going until you couldn’t do another rep.'], ['drop', 'D', 'Drop set', 'Straight after a set, lower the weight and keep going.']];
+const SET_TYPES = [['warm', 'W', 'Warm-up', 'A lighter set to get ready. It isn’t counted in your volume or PRs.'], ['work', '1', 'Working set', 'A normal set. These count towards everything.'], ['fail', 'F', 'To failure', 'You kept going until you couldn’t do another rep.'], ['drop', 'D', 'Drop set', 'Straight after a set, lower the weight and keep going.'], ['rp', 'R', 'Rest-pause', 'Rest 10 to 20 seconds, then get a few more reps with the same weight. Log all the reps as one set.'], ['cl', 'C', 'Cluster', 'Short breaks of 10 to 30 seconds inside the set. Log all the reps together.']];
+const ST_LBL = Object.fromEntries(SET_TYPES.map(x => [x[0], x[1]])), ST_NAME = Object.fromEntries(SET_TYPES.map(x => [x[0], x[2].toLowerCase()]));
 function setTypeSheet(ei, si) {
   const pick = ei != null && A && A.ex[ei] && A.ex[ei].sets[si], e = pick && A.ex[ei], cur = pick ? A.ex[ei].sets[si].t || 'work' : null;
   const sh = openSheet(`<div class="stack"><h2>${pick ? 'Set type' : 'Set types'}</h2><div class="list st-list">${SET_TYPES.map(([k, l, n, d]) => `<${pick ? 'button' : 'div'} class="li st-row${cur === k ? ' on' : ''}" ${pick ? `data-st="${k}"` : ''}><b class="setno ${k}">${k === 'work' && pick ? si + 1 - e.sets.slice(0, si).filter(x => x.t === 'warm').length : l}</b><div class="grow"><div class="t">${n}</div><div class="s">${d}</div></div>${cur === k ? I.check : ''}</${pick ? 'button' : 'div'}>`).join('')}
@@ -4237,8 +4288,8 @@ function exCardHTML(e, ei) {
     ${setupHTML(e.name)}${GAME_ON ? ptLastSet(e) : ''}${sugg ? `<div class="tgt-line"><span class="ell">${esc(sugg)}</span>${infoBtn('target')}</div>` : ''}
     ${e.note ? `<div class="it cap">${esc(e.note)}</div>` : ''}${e.ss && A.ex[ei + 1] ? `<div class="ss-line">Superset with ${esc(baseName(A.ex[ei + 1].name))} ${infoBtn('ss')}</div>` : ''}${ei && A.ex[ei - 1].ss ? `<div class="ss-line">Superset with ${esc(baseName(A.ex[ei - 1].name))}. Rest starts after this one</div>` : ''}
     <table class="mt2 sets"><thead><tr><th>Set<button class="set-i" data-a="setInfo" aria-label="What the set types mean">i</button></th><th>Previous</th><th>${U()}</th><th>Reps</th><th><span class="sr" style="position:absolute;left:-9999px">Done</span></th></tr></thead><tbody>
-    ${e.sets.map((s, si) => { const lw = last && last.sets.filter(x => x.t !== 'warm'), pv = s.t === 'warm' ? (last && last.sets.filter(x => x.t === 'warm')[e.sets.slice(0, si).filter(x => x.t === 'warm').length]) : lw && lw[si - e.sets.slice(0, si).filter(x => x.t === 'warm').length]; const pr = prs[si] || []; const lbl = s.t === 'warm' ? 'W' : s.t === 'drop' ? 'D' : s.t === 'fail' ? 'F' : si + 1 - e.sets.slice(0, si).filter(x => x.t === 'warm').length; return `<tr class="${s.done ? 'done' : ''}${s === UPNEXT ? ' upnext' : ''}" id="row-${ei}-${si}">
-      <td><button class="setno ${s.t}" data-a="setType" data-e="${ei}" data-s="${si}" aria-label="Set ${si + 1}, ${s.t === 'work' ? 'working' : s.t === 'warm' ? 'warm-up' : s.t === 'drop' ? 'drop' : 'failure'} set. Tap to change type">${lbl}</button></td>
+    ${e.sets.map((s, si) => { const lw = last && last.sets.filter(x => x.t !== 'warm'), pv = s.t === 'warm' ? (last && last.sets.filter(x => x.t === 'warm')[e.sets.slice(0, si).filter(x => x.t === 'warm').length]) : lw && lw[si - e.sets.slice(0, si).filter(x => x.t === 'warm').length]; const pr = prs[si] || []; const lbl = s.t && s.t !== 'work' && ST_LBL[s.t] ? ST_LBL[s.t] : si + 1 - e.sets.slice(0, si).filter(x => x.t === 'warm').length; return `<tr class="${s.done ? 'done' : ''}${s === UPNEXT ? ' upnext' : ''}" id="row-${ei}-${si}">
+      <td><button class="setno ${s.t}" data-a="setType" data-e="${ei}" data-s="${si}" aria-label="Set ${si + 1}, ${ST_NAME[s.t] || 'working set'}. Tap to change type">${lbl}</button></td>
       <td class="prev">${pv ? setStr(pv) : '—'}${pv && pv.n ? `<small class="pv-n ell">${esc(pv.n)}</small>` : ''}${s.n ? `<small class="pv-n me ell">${esc(s.n)}</small>` : ''}${pr.length ? ' <span class="pill pr" title="' + esc(pr.join(', ')) + '">PR</span>' : ''}</td>
       <td><button class="cell ${s.ed || s.done ? 'edited' : ''} ${s.tg && !s.ed && !s.done ? 'tgt' : ''}" data-a="key" data-e="${ei}" data-s="${si}" data-f="w" aria-label="Weight, set ${lbl}: ${s.w == null ? 'empty' : dw(s.w) + ' ' + U()}">${s.w == null ? '–' : dw(s.w)}</button></td>
       <td><button class="cell ${s.ed || s.done ? 'edited' : ''} ${s.tg && !s.ed && !s.done ? 'tgt' : ''}" data-a="key" data-e="${ei}" data-s="${si}" data-f="r" aria-label="Reps, set ${lbl}: ${s.r == null ? 'empty' : s.r}">${s.r == null ? '–' : s.r}${s.rpe ? `<small class="rpe-v">@${s.rpe}</small>` : ''}${s.sp ? '<small class="sp-v">spotted</small>' : ''}</button></td>
@@ -5981,11 +6032,12 @@ function openStart() {
   const nx = nextSplit();
   const act = S.splits.filter(s => !s.archived).sort((a, b) => (b === nx) - (a === nx));
   const sh = openSheet(`<div class="stack"><div class="eyebrow">Start a workout</div><div class="list">${act.map(sp => { const l = lastOfSplit(sp); return `<button class="li" data-st="${sp.id}"><span class="tag" style="width:8px;height:36px;border-radius:4px;background:${sp.color};flex:none"></span><div class="grow"><div class="t">${esc(sp.name)} ${sp === nx ? '<span class="pill">Next up</span>' : ''}</div><div class="s">${plural(sp.ex.length, 'exercise')} · ${l ? relDay(l.date) : 'not done yet'}</div></div>${I.right}</button>`; }).join('')}
+    <button class="li" data-go="mus"><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Pick muscles</div><div class="s">Tap what you want to train, get a workout</div></div>${I.right}</button>
     <button class="li" data-st=""><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Empty workout</div><div class="s">Pick exercises as you go</div></div>${I.right}</button></div>
     <div class="row between"><button class="link" data-go="splits">Edit splits and rotation</button><button class="link" data-go="new">New split</button></div></div>`, {
     label: 'Start workout',
     mount: b => { b.onclick = ev => {
-      const g = ev.target.closest('[data-go]'); if (g) { closeSheet(sh); if (g.dataset.go === 'new') openNewSplit(); else { NAV.tab = 'splits'; NAV.stack = []; render(); } return; }
+      const g = ev.target.closest('[data-go]'); if (g) { closeSheet(sh); if (g.dataset.go === 'mus') openMusclePick(); else if (g.dataset.go === 'new') openNewSplit(); else { NAV.tab = 'splits'; NAV.stack = []; render(); } return; }
       const x = ev.target.closest('[data-st]'); if (!x) return; closeSheet(sh); startWorkout(x.dataset.st || null); }; },
   });
 }
@@ -6734,7 +6786,7 @@ function csvToWorkouts(text) {
     let e = w.ex[w.ex.length - 1]; if (!e || e.name !== ex) { e = { name: ex, note: '', sets: [] }; w.ex.push(e); }
     // Strong and Hevy export pounds in a separate column; set types come as warmup/dropset/failure (Hevy) or W/D/F (Strong).
     const wkg = plainLb ? NaN : parseFloat(r[c.w]), wlb = parseFloat(r[plainLb ? c.w : c.lb]), wt = !isNaN(wkg) ? wkg : isNaN(wlb) ? NaN : Math.round(wlb / LB * 4) / 4, rp = parseInt(r[c.r], 10);
-    const ty = (r[c.t] || '').trim().toLowerCase(), t = /^(w|warm)/.test(ty) ? 'warm' : /^(d|drop)/.test(ty) ? 'drop' : /^(f|fail)/.test(ty) ? 'fail' : 'work';
+    const ty = (r[c.t] || '').trim().toLowerCase(), t = /^(w|warm)/.test(ty) ? 'warm' : /^(d|drop)/.test(ty) ? 'drop' : /^(f|fail)/.test(ty) ? 'fail' : /^(rest|rp$)/.test(ty) ? 'rp' : /^cluster/.test(ty) ? 'cl' : 'work';
     const rpe = parseFloat(r[c.rpe]); e.sets.push({ w: isNaN(wt) ? null : wt, r: isNaN(rp) ? null : rp, t, ...(rpe >= 6 && rpe <= 10 ? { rpe } : {}) });
     const nt = c.note >= 0 ? (r[c.note] || '').trim() : ''; if (nt && !e.note) e.note = nt;
   }
@@ -6770,13 +6822,54 @@ function importCSVFile(file) {
 }
 function exportCSV() {
   const lines = ['date,split,exercise,set_number,weight_kg,reps,notes,set_type,rpe'];
-  const TY = { warm: 'warmup', drop: 'dropset', fail: 'failure' }; // never write 'work': the importer reads anything starting with w as a warm-up
+  const TY = { warm: 'warmup', drop: 'dropset', fail: 'failure', rp: 'rest-pause', cl: 'cluster' }; // never write 'work': the importer reads anything starting with w as a warm-up
   const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   for (const w of Object.values(S.workouts).sort(sortW)) {
     if (w.skipped) { lines.push([w.date, q(w.splitName), '', '', '', '', 'skipped'].join(',')); continue; }
     for (const e of w.ex) e.sets.forEach((s, i) => lines.push([w.date, q(w.splitName), q(e.name), i + 1, s.w == null ? '' : s.w, s.r == null ? '' : s.r, q(e.note || ''), TY[s.t] || '', s.rpe || ''].join(',')));
   }
   return lines.join('\n') + '\n';
+}
+// fit:start Strava export (GymMane idea, Job 5 Dec): a FIT activity file, sport "training", sub-sport "strength training",
+// one set message per logged set (Garmin shows them; Strava shows the workout and its time). Upload at strava.com, Upload activity.
+function fitCrc(bytes, from = 0, to = bytes.length) {
+  const T = [0, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+  let c = 0;
+  for (let i = from; i < to; i++) { const b = bytes[i]; let t = T[c & 15]; c = (c >> 4) & 0xFFF; c ^= t ^ T[b & 15]; t = T[c & 15]; c = (c >> 4) & 0xFFF; c ^= t ^ T[(b >> 4) & 15]; }
+  return c;
+}
+function fitFile(w, tzMin = new Date().getTimezoneOffset()) {
+  const ts = ms => Math.round(ms / 1000) - 631065600; // FIT time counts from 31 Dec 1989
+  const start = w.start || parseYmd(w.date).getTime() + 18 * 36e5, end = w.end && w.end > start ? w.end : start + 36e5, dur = end - start;
+  const out = [], seen = {}, put = (v, n) => { for (let i = 0; i < n; i++) out.push(Math.floor(v / 256 ** i) % 256); };
+  const msg = (local, gnum, f) => { // f: [field number, size, base type, value]
+    if (!seen[local]) { seen[local] = 1; out.push(0x40 | local, 0, 0); put(gnum, 2); out.push(f.length); for (const [n, z, b] of f) out.push(n, z, b); }
+    out.push(local); for (const [, z, , v] of f) put(v, z);
+  };
+  const t0 = ts(start), t1 = ts(end), ms = Math.round(dur);
+  msg(0, 0, [[0, 1, 0, 4], [1, 2, 0x84, 255], [2, 2, 0x84, 0], [3, 4, 0x8C, 1], [4, 4, 0x86, t0]]);
+  msg(1, 21, [[253, 4, 0x86, t0], [0, 1, 0, 0], [1, 1, 0, 0]]);
+  msg(6, 20, [[253, 4, 0x86, t0]]);
+  const sets = w.ex.flatMap(e => e.sets.filter(validSet)), slot = sets.length ? dur / sets.length : 0;
+  sets.forEach((s, i) => { const a = start + i * slot, d = Math.min(45e3, slot);
+    msg(2, 225, [[254, 4, 0x86, ts(a + d)], [0, 4, 0x86, Math.round(d)], [3, 2, 0x84, s.r > 0 ? Math.min(s.r, 65534) : 0xFFFF], [4, 2, 0x84, s.w > 0 ? Math.min(Math.round(s.w * 16), 65534) : 0xFFFF], [5, 1, 2, 1], [6, 4, 0x86, ts(a)]]); });
+  msg(6, 20, [[253, 4, 0x86, t1]]);
+  msg(1, 21, [[253, 4, 0x86, t1], [0, 1, 0, 0], [1, 1, 0, 4]]);
+  msg(3, 19, [[253, 4, 0x86, t1], [2, 4, 0x86, t0], [7, 4, 0x86, ms], [8, 4, 0x86, ms], [0, 1, 0, 9], [1, 1, 0, 1], [25, 1, 0, 10], [39, 1, 0, 20]]);
+  msg(4, 18, [[253, 4, 0x86, t1], [2, 4, 0x86, t0], [7, 4, 0x86, ms], [8, 4, 0x86, ms], [5, 1, 0, 10], [6, 1, 0, 20], [0, 1, 0, 8], [1, 1, 0, 1], [25, 2, 0x84, 0], [26, 2, 0x84, 1]]);
+  msg(5, 34, [[253, 4, 0x86, t1], [0, 4, 0x86, ms], [1, 2, 0x84, 1], [2, 1, 0, 0], [3, 1, 0, 26], [4, 1, 0, 1], [5, 4, 0x86, t1 - tzMin * 60]]);
+  const head = [14, 0x20, 0x54, 0x08, ...[0, 1, 2, 3].map(i => Math.floor(out.length / 256 ** i) % 256), 46, 70, 73, 84];
+  const hc = fitCrc(head); head.push(hc & 255, hc >> 8);
+  const all = head.concat(out), fc = fitCrc(all); all.push(fc & 255, fc >> 8);
+  return new Uint8Array(all);
+}
+// fit:end
+async function exportFit(w) {
+  const name = `jobdone-${w.date}-${(w.splitName || 'workout').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30)}.fit`;
+  const file = new File([fitFile(w)], name, { type: 'application/octet-stream' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('Saved. Upload it on strava.com under Upload activity.', 4000);
 }
 async function doExport(kind) {
   const data = kind === 'json' ? JSON.stringify({ exportedAt: new Date().toISOString(), ...S }, null, 2) : exportCSV();
@@ -6868,10 +6961,12 @@ const ACT = {
     const stats = [plural(w.ex.length, 'lift'), n0(wVol(w)) + ' ' + U(), w.end && w.start && w.end - w.start >= 6e4 ? fmtDur(w.end - w.start) : plural(sets, 'set')].join(' · ');
     const sh = openSheet(`<div class="exm"><div class="wkm-h"><i class="lr-dot" style="background:${sp ? sp.color : 'var(--pos)'}"></i><div class="grow"><h2 class="exm-h">${esc(w.splitName || 'Workout')}</h2><div class="cap num">${esc(fmtDate(w.date, { wd: true }))} · ${stats}</div></div></div>
       <div class="mgrp mt3"><button class="mi" data-m="edit">${sv('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>')}<span class="grow">Edit workout</span>${I.right}</button></div>
+      <div class="mgrp mt3"><button class="mi" data-m="fit">${sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')}<span class="grow">Save for Strava</span>${I.right}</button></div>
       <div class="mgrp mt3"><button class="mi wkm-rm" data-m="rm">${sv('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>')}<span class="grow">Delete workout</span></button></div></div>`, {
       label: 'Workout',
       mount: b => { b.onclick = ev => { const x = ev.target.closest('[data-m]'); if (!x) return; closeSheet(sh);
         if (x.dataset.m === 'edit') go({ v: 'workout', id, edit: true });
+        else if (x.dataset.m === 'fit') exportFit(w);
         else confirmSheet({ title: `Delete ${w.splitName || 'this workout'}?`, body: 'It comes off your history, PRs and streak. You can undo right after.', ok: 'Delete workout', danger: true, key: false, onOk: () => ACT.wkDelete({ dataset: { id } }) }); }; },
     }); },
   wkAddSet: el => { const w = curWk(); const e = w.ex[+el.dataset.e]; const l = e.sets[e.sets.length - 1]; e.sets.push(l ? { w: l.w, r: l.r, t: l.t === 'warm' ? 'work' : l.t } : { w: null, r: null, t: 'work' }); invalidate(); persist(monthPath(w.date)); rerender(); },
@@ -7043,6 +7138,7 @@ const ACT = {
     persist('jd/meta'); rerender(); toast(`Reminder set for ${hm12(S.profile.remind.at)}. It only comes on days you haven’t trained.`);
   },
   remindDay: el => { const r = S.profile.remind, k = +el.dataset.k, d = r.days || [0, 1, 2, 3, 4, 5, 6]; r.days = d.includes(k) ? d.filter(x => x !== k) : [...d, k].sort(); r.tz = myTz(); persist('jd/meta'); rerender(); },
+  deload: () => { const k = mondayOf(today()), d = S.profile.deloadWeeks || []; S.profile.deloadWeeks = d.includes(k) ? d.filter(x => x !== k) : [...d, k].slice(-26); IX = null; persist('jd/meta'); rerender(); },
   pset: el => { const f = el.dataset.f; S.profile[f] = !S.profile[f]; persist('jd/meta'); rerender(); },
   soundToggle: () => { S.profile.sound = S.profile.sound === false; persist('jd/meta'); rerender(); if (S.profile.sound) SOUNDS.nice(); },
 };
