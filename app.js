@@ -2758,7 +2758,7 @@ function viewSplits() {
   };
   return `<div class="stack">
   <button class="back" data-a="tab" data-k="today" aria-label="Back to Today">${I.left}</button>
-  <div class="top pt0"><h1>Splits</h1><button class="btn sm" data-a="newSplit">New split</button></div>
+  <div class="top pt0"><div><div class="eyebrow">Training</div><h1>Splits</h1></div><button class="btn sm" data-a="newSplit">New split</button></div>
   <button class="tl card tight row between" data-a="rotation"><div><div class="eyebrow">Rotation</div><div class="mt1 fw6">${esc(S.rotation.map(splitById).filter(Boolean).map(s => s.name).join(' → ') || 'Not set')}</div><div class="mt1 cap">Next up is the split after your last one.</div></div><span class="cap">Edit</span></button>
   ${act.map(card).join('')}
   ${arc.length ? `<details><summary class="link">Archived (${arc.length})</summary><div class="mt2 stack">${arc.map(card).join('')}</div></details>` : ''}
@@ -2778,7 +2778,7 @@ function viewSplit({ id }) {
 }
 function viewSplitEdit({ id }) {
   const sp = splitById(id); if (!sp) return backBtn();
-  return `<div class="stack"><div class="row between"><h2 class="m0">Edit split</h2><button class="btn sm primary" data-a="back">Done</button></div>
+  return `<div class="stack">${backBtn('Split')}<div class="top pt0"><div><div class="eyebrow">Split</div><h1>Edit split</h1></div><button class="btn sm primary" data-a="back">Done</button></div>
   <div class="field"><label for="sp-name">Name</label><input class="input" id="sp-name" data-in="spName" data-id="${sp.id}" value="${esc(sp.name)}" maxlength="30"></div>
   <div class="field"><span class="lbl">Colour</span><div class="chips">${PALETTE.map(c => `<button class="chip ${sp.color === c ? 'on' : ''}" data-a="spColor" data-id="${sp.id}" data-c="${c}" aria-label="Colour ${c}"><span style="width:14px;height:14px;border-radius:50%;background:${c};display:inline-block"></span></button>`).join('')}</div></div>
   <h2>Exercises</h2>
@@ -2833,7 +2833,7 @@ function steps30() {
 }
 function viewWeights() {
   const l = weightList().reverse();
-  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><h1>Weight log</h1><button class="btn sm" data-a="weighDate">Add entry</button></div>
+  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><div><div class="eyebrow">Progress</div><h1>Weight log</h1></div><button class="btn sm" data-a="weighDate">Add entry</button></div>
   ${l.some(e => e.src === 'estimated') ? `<div class="card est-note"><b>${plural(l.filter(e => e.src === 'estimated').length, 'entry is an estimate', 'entries are estimates')}</b><span>They were filled in from your starting numbers, not weighed. They show as hollow points, are marked Estimated below, and never count toward badges. Tap one to replace it with a real weigh-in.</span></div>` : ''}
   <div class="card"><div class="list">${l.map(e => `<button class="li" data-a="weighDate" data-d="${e.d}"><div class="grow"><div class="t">${esc(fmtDate(e.d, { wd: true, y: true }))}</div><div class="s">${e.src === 'estimated' ? '<span class="est-tag">Estimated</span>' : e.src === 'import' ? 'Imported' : 'Logged'}</div></div><span class="fw6 num">${bw(e.w)} ${U()}</span>${I.right}</button>`).join('')}</div></div></div>`;
 }
@@ -2852,7 +2852,7 @@ function viewCompare(v) {
     return a && b && a.top && b.top && b.date > d ? { b: g.b, a, z: b } : null; }).filter(Boolean);
   const win = day => ix().ws.filter(w => !w.skipped && w.date <= day && daysBetween(w.date, day) < 28);
   const wa = win(d), wb = win(t);
-  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><h1>Compare</h1></div>
+  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><div><div class="eyebrow">Progress</div><h1>Compare</h1></div></div>
   <div class="card"><div class="field"><label for="cmp-d">You on</label><input class="input" type="date" id="cmp-d" data-in="cmpDate" value="${d}" max="${addDays(t, -1)}"></div>
     <div class="mt2 row g2 wrap">${[[30, '1 month'], [91, '3 months'], [182, '6 months'], [365, '1 year']].map(([k, l]) => `<button class="btn sm${daysBetween(d, t) === k ? ' on' : ''}" data-a="cmpAgo" data-k="${k}">${l} ago</button>`).join('')}</div></div>
   <div class="card"><div class="card-h"><span class="eyebrow">Body</span></div><table class="tbl">${head}${row('Weight (' + U_ + ')', wt ? wt.w : null, wn ? wn.w : null, x => bw(x))}${mRows}</table>
@@ -3872,7 +3872,7 @@ function partySetSheet() {
     A.turns ? row('goFirst', 'Go first', 'You take the next set.') : '',
     ts && ts.now && !ts.mine && !ts.waiting ? row('nudge', `Nudge ${esc(String(ts.now.n).split(' ')[0])}`, 'A ping saying it’s their turn.', undefined, `data-id="${esc(ts.now.id)}"`) : '',
     row('partnerEnd', 'Leave party', 'Your sets stay in this workout.')].join('');
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Party settings</div><div class="list">${rows}</div></div>`, { label: 'Party settings', mount: b => {
+  const sh = openSheet(`<div class="stack"><h2>Party settings</h2><div class="list">${rows}</div></div>`, { label: 'Party settings', mount: b => {
     b.querySelectorAll('[data-ps]').forEach(el => el.onclick = () => { closeSheet(sh); setTimeout(() => ACT[el.dataset.ps](el), 50); }); } });
 }
 // Party code (Job, 15 Nov): 4 letters that work for 2 hours. Typing it in Add a friend makes you friends and joins the party.
@@ -3880,7 +3880,7 @@ async function partyCodeSheet() {
   if (!A) return;
   let c; try { c = await gymRpc('jobdone_party_code_make'); } catch (e) { return toast('Couldn’t make a code. Check your connection.'); }
   A.pcodeUntil = Date.now() + 2 * 3600e3; touchA(); partnerTick();
-  openSheet(`<div class="stack"><div class="eyebrow">Party code</div><b class="num" style="font-size:56px;letter-spacing:.12em">${esc(c)}</b><p class="m0 sec">Your gym buddy types this in Add a friend. You become friends and they join this workout. It works for 2 hours.</p><button class="btn block primary" data-a="closeSheet">Done</button></div>`, { label: 'Party code' });
+  openSheet(`<div class="stack"><h2>Party code</h2><b class="num" style="font-size:56px;letter-spacing:.12em">${esc(c)}</b><p class="m0 sec">Your gym buddy types this in Add a friend. You become friends and they join this workout. It works for 2 hours.</p><button class="btn block primary" data-a="closeSheet">Done</button></div>`, { label: 'Party code' });
 }
 async function partyCodeUse(v) {
   const r = await gymRpc('jobdone_party_code_use', { p_code: v }) || {};
@@ -4071,7 +4071,7 @@ function openDay(d) {
   const wk = d ? Object.values(S.workouts).filter(w => w.date === d && !w.skipped) : [];
   if (wk.length === 1) { go({ v: 'workout', id: wk[0].id }); return; }
   d = d || addDays(t, -1);
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Log or edit a day</div>
+  const sh = openSheet(`<div class="stack"><h2>Log or edit a day</h2>
     <input class="input" type="date" id="dy-date" value="${d}" max="${t}">
     <div id="dy-list"></div></div>`, { label: 'Pick a day', mount: b => {
     const list = () => {
@@ -4092,7 +4092,7 @@ function openDay(d) {
 // Change which day the workout in progress counts for.
 function openWkDay() {
   const t = today(), cur = A.date || t;
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Which day is this workout for?</div>
+  const sh = openSheet(`<div class="stack"><h2>Which day is this workout for?</h2>
     <div class="seg"><button data-dd="${t}" class="${cur === t ? 'on' : ''}">Today</button><button data-dd="${addDays(t, -1)}" class="${cur === addDays(t, -1) ? 'on' : ''}">Yesterday</button><button data-dd="${addDays(t, -2)}" class="${cur === addDays(t, -2) ? 'on' : ''}">2 days ago</button></div>
     <input class="input" type="date" id="wd-date" value="${cur}" max="${t}">
     <button class="btn primary block" id="wd-ok">Done</button></div>`, { label: 'Workout day', mount: b => {
@@ -4457,7 +4457,7 @@ const GLOSSARY = [
   ['estimated', 'Estimated weigh-ins', 'Weights filled in from your starting numbers, not actually weighed. They show as hollow points and never count toward badges.'],
 ];
 function openGlossary(focus) {
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">What the numbers mean</div><div class="gl">${GLOSSARY.map(([k, t, d]) => `<div class="gl-i ${k === focus ? 'on' : ''}" id="gl-${k}"><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div><button class="btn block" data-a="closeSheet">Done</button></div>`, { label: 'What the numbers mean', over: SHEETS.length > 0 });
+  const sh = openSheet(`<div class="stack"><h2>What the numbers mean</h2><div class="gl">${GLOSSARY.map(([k, t, d]) => `<div class="gl-i ${k === focus ? 'on' : ''}" id="gl-${k}"><b>${esc(t)}</b><p>${esc(d)}</p></div>`).join('')}</div><button class="btn block" data-a="closeSheet">Done</button></div>`, { label: 'What the numbers mean', over: SHEETS.length > 0 });
   const el = sh.el.querySelector('#gl-' + focus); if (el) setTimeout(() => el.scrollIntoView({ block: 'center' }), 250);
 }
 const infoBtn = k => `<button class="info" data-a="glossary" data-k="${k}" aria-label="What does this mean?" title="What does this mean?">i</button>`;
@@ -5403,7 +5403,7 @@ function badgesCard() {
 }
 function openBadges() {
   const l = badgeList(), gs = [...new Set(l.map(b => b.g))];
-  openSheet(`<div class="stack"><div class="eyebrow">Badges</div>${gs.map(g => `<div><div class="mb2 cap">${esc(g)}</div><div class="badges">${l.filter(b => b.g === g).map(badgeHTML).join('')}</div></div>`).join('')}</div>`, { label: 'Badges' });
+  openSheet(`<div class="stack"><h2>Badges</h2>${gs.map(g => `<div><div class="mb2 cap">${esc(g)}</div><div class="badges">${l.filter(b => b.g === g).map(badgeHTML).join('')}</div></div>`).join('')}</div>`, { label: 'Badges' });
 }
 
 // ---------- Optional body measurements and progress photos ----------
@@ -5417,7 +5417,7 @@ function measCard() {
 }
 function openMeas() {
   const t = today(), cur = (S.meas || {})[t] || {};
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Measurements · optional</div><div class="cap">Fill in any you like and leave the rest blank. In centimetres.</div>
+  const sh = openSheet(`<div class="stack"><h2>Measurements</h2><div class="cap">Fill in any you like and leave the rest blank. In centimetres.</div>
     <div class="field"><label for="ms-d">Date</label><input class="input" type="date" id="ms-d" value="${t}" max="${t}"></div>
     <div class="sgrp">${MEAS.map(([k, n]) => `<label class="xr"><span class="grow">${n}</span><input class="xr-in num" inputmode="decimal" id="ms-${k}" value="${cur[k] || ''}" placeholder="—"><span class="xr-u">cm</span></label>`).join('')}</div>
     <button class="btn primary block" id="ms-s">Save</button></div>`, { label: 'Measurements', mount: b => {
@@ -5442,7 +5442,7 @@ function shrink(file, max = 720) {
 }
 async function openPhotos() {
   if (!DB) { toast('Sign in to keep progress photos in your account.'); return; }
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Progress photos · optional</div><div id="ph-body" class="cap"><div class="sk-grid">${'<i class="sk"></i>'.repeat(6)}</div></div>
+  const sh = openSheet(`<div class="stack"><h2>Progress photos</h2><div id="ph-body" class="cap"><div class="sk-grid">${'<i class="sk"></i>'.repeat(6)}</div></div>
     <label class="btn primary block" for="ph-in">Add a photo</label><input type="file" id="ph-in" accept="image/*" hidden>
     <div class="cap">Photos are private to your account. Same spot, same light and same pose make the comparison fair.</div></div>`, { label: 'Progress photos', mount: async b => {
     const draw = () => {
@@ -5665,7 +5665,7 @@ function openWeighIn(date, prompt) {
   let ticks = ''; for (let i = 0; i < n; i++) { const v = lo + i / 10; const m = i % 10 === 0; ticks += `<i class="${m ? 'm' : ''}">${m ? `<b>${Math.round(v)}</b>` : ''}</i>`; }
   const isToday = date === today();
   const sh = openSheet(`<div class="g4 stack">
-    <div><div class="eyebrow">${isToday ? 'Morning weigh-in' : 'Weight entry'}</div>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}">`}</div>
+    <div><h2>${isToday ? 'Morning weigh-in' : 'Weight entry'}</h2>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}">`}</div>
     <div class="row between"><button class="f22 icon-btn" data-wd="-1" aria-label="Decrease by 0.1" style="background:var(--surface)">−</button><div class="tc big" id="wi-val">${val.toFixed(1)}<span class="unit">${U()}</span></div><button class="f22 icon-btn" data-wd="1" aria-label="Increase by 0.1" style="background:var(--surface)">+</button></div>
     ${(() => { const l = weightList().filter(x => x.d < date).slice(-30), v = l.map(x => x.w); if (v.length < 2) return '';
       const mx = Math.max(...v), mn = Math.min(...v), last = l[l.length - 1];
@@ -5716,7 +5716,7 @@ function parseStepText(txt) {
 }
 function openSyncKey() {
   const url = CFG.supabaseUrl.replace(/\/$/, '') + '/functions/v1/steps';
-  openSheet(`<div class="stack"><div class="eyebrow">Steps sync key</div>
+  openSheet(`<div class="stack"><h2>Steps sync key</h2>
     <p class="m0 f15 sec">A new key replaces any key you made before, so an old Shortcut stops working until you paste the new key in. Job’s Done shows the key only once.</p>
     <div id="sk-out"></div>
     <button class="btn primary block" id="sk-make">Create key</button>
@@ -6018,7 +6018,7 @@ function openMyExercises() {
   for (const sp of S.splits) for (const e of sp.ex) names.add(baseName(e.name));
   const list = [...names].map(exInfo);
   const other = list.filter(e => e.muscle === 'Other').length;
-  const sh = openSheet(`<div class="stack"><div class="row between"><div class="eyebrow">My exercises</div><button class="btn sm" id="me-new">New exercise</button></div>
+  const sh = openSheet(`<div class="stack"><div class="row between"><h2 class="m0">My exercises</h2><button class="btn sm" id="me-new">New exercise</button></div>
     ${other ? `<div class="cap">${other} still in “Other”. Tap one to give it a group.</div>` : ''}
     <div class="list">${['Other', ...MUSCLES.filter(m => m !== 'Other')].map(m => { const g = list.filter(e => e.muscle === m).sort((a, b) => a.name.localeCompare(b.name)); return g.length ? `<div class="grp">${esc(m)} <span>${g.length}</span></div>` + g.map(e => `<button class="li" data-ex="${esc(e.name)}"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(e.equip)}</div></div>${I.right}</button>`).join('') : ''; }).join('')}</div></div>`, { label: 'My exercises', mount: b => {
     b.querySelector('#me-new').onclick = () => { closeSheet(sh); openExForm('', { onSave: () => { rerender(); openMyExercises(); } }); };
@@ -6031,7 +6031,7 @@ function openStart() {
   if (A) { openWk(); return; }
   const nx = nextSplit();
   const act = S.splits.filter(s => !s.archived).sort((a, b) => (b === nx) - (a === nx));
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Start a workout</div><div class="list">${act.map(sp => { const l = lastOfSplit(sp); return `<button class="li" data-st="${sp.id}"><span class="tag" style="width:8px;height:36px;border-radius:4px;background:${sp.color};flex:none"></span><div class="grow"><div class="t">${esc(sp.name)} ${sp === nx ? '<span class="pill">Next up</span>' : ''}</div><div class="s">${plural(sp.ex.length, 'exercise')} · ${l ? relDay(l.date) : 'not done yet'}</div></div>${I.right}</button>`; }).join('')}
+  const sh = openSheet(`<div class="stack"><h2>Start a workout</h2><div class="list">${act.map(sp => { const l = lastOfSplit(sp); return `<button class="li" data-st="${sp.id}"><span class="tag" style="width:8px;height:36px;border-radius:4px;background:${sp.color};flex:none"></span><div class="grow"><div class="t">${esc(sp.name)} ${sp === nx ? '<span class="pill">Next up</span>' : ''}</div><div class="s">${plural(sp.ex.length, 'exercise')} · ${l ? relDay(l.date) : 'not done yet'}</div></div>${I.right}</button>`; }).join('')}
     <button class="li" data-go="mus"><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Pick muscles</div><div class="s">Tap what you want to train, get a workout</div></div>${I.right}</button>
     <button class="li" data-st=""><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Empty workout</div><div class="s">Pick exercises as you go</div></div>${I.right}</button></div>
     <div class="row between"><button class="link" data-go="splits">Edit splits and rotation</button><button class="link" data-go="new">New split</button></div></div>`, {
@@ -6068,7 +6068,7 @@ const setupOf = name => { const l = (S.setup || {})[baseName(name)]; return l &&
 const setupHTML = name => { const s = setupOf(name); if (!s && ['barbell', 'ez', 'trap', 'dumbbell', 'kettlebell', 'bodyweight'].includes(exInfo(name).equip)) return ''; return `<button class="setup ${s ? '' : 'empty'}" data-a="setup" data-name="${esc(baseName(name))}">${I.wrench}<span>${s ? esc(s.t) : 'Add machine setup notes'}</span></button>`; };
 function openSetup(name) {
   const hist = ((S.setup || {})[name] || []).slice().reverse();
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Machine setup notes · ${esc(name)}</div>
+  const sh = openSheet(`<div class="stack"><h2>Machine setup notes · ${esc(name)}</h2>
     <textarea class="input" id="su-t" maxlength="160" placeholder="For example: seat 4, pin 7, handles wide, slow on the way down">${hist[0] ? esc(hist[0].t) : ''}</textarea>
     <button class="btn primary block" id="su-s">Save setup notes</button>
     ${hist.length > 1 ? `<div class="cap">Earlier</div><div class="list">${hist.slice(1, 6).map(x => `<div class="li"><div class="grow"><div class="t f15">${esc(x.t)}</div><div class="s">${esc(fmtDate(x.d))}</div></div></div>`).join('')}</div>` : ''}</div>`, { label: 'Machine setup notes', mount: b => {
@@ -6268,7 +6268,7 @@ function exMenu(ei) {
         if (m === 'ss') { e.ss = !e.ss; touchA(); toast(e.ss ? `Superset: rest starts after each ${esc(baseName(A.ex[ei + 1].name))} set` : 'Superset unlinked'); }
         if (m === 'howto') return openHowto(e.name);
         if (m === 'hist') { minimizeWk(); NAV.stack.push({ v: 'exercise', name: e.name }); render(); }
-        if (m === 'note') { const s2 = openSheet(`<div class="stack"><div class="eyebrow">Note for ${esc(e.name)}</div><textarea class="input" id="en-t">${esc(e.note)}</textarea><button class="btn primary block" id="en-s">Save note</button></div>`, { mount: bb => { bb.querySelector('#en-s').onclick = () => { e.note = bb.querySelector('#en-t').value.trim(); closeSheet(s2); touchA(); }; } }); }
+        if (m === 'note') { const s2 = openSheet(`<div class="stack"><h2>Note for ${esc(e.name)}</h2><textarea class="input" id="en-t">${esc(e.note)}</textarea><button class="btn primary block" id="en-s">Save note</button></div>`, { mount: bb => { bb.querySelector('#en-s').onclick = () => { e.note = bb.querySelector('#en-t').value.trim(); closeSheet(s2); touchA(); }; } }); }
       };
     },
   });
@@ -6287,7 +6287,7 @@ function addWarmups(ei) {
 function openExRest(name) {
   const b0 = liftName(name), cur = (S.profile.restBy || {})[b0] || 0;
   const opts = [[0, `Default (${fmtRest(S.profile.defaultRest || 120)})`], [60, '1:00'], [90, '1:30'], [120, '2:00'], [150, '2:30'], [180, '3:00'], [240, '4:00'], [300, '5:00']];
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Rest for ${esc(b0)}</div><p class="m0 cap">Short rests suit raises and curls; big lifts like more.</p><div class="list">${opts.map(([v, l]) => `<button class="li tl ${cur === v ? 'on' : ''}" data-r="${v}"><span class="grow t">${l}</span>${cur === v ? I.check : ''}</button>`).join('')}</div></div>`, { label: 'Rest', mount: b => {
+  const sh = openSheet(`<div class="stack"><h2>Rest for ${esc(b0)}</h2><p class="m0 cap">Short rests suit raises and curls; big lifts like more.</p><div class="list">${opts.map(([v, l]) => `<button class="li tl ${cur === v ? 'on' : ''}" data-r="${v}"><span class="grow t">${l}</span>${cur === v ? I.check : ''}</button>`).join('')}</div></div>`, { label: 'Rest', mount: b => {
     b.onclick = ev => { const x = ev.target.closest('[data-r]'); if (!x) return; const v = +x.dataset.r; S.profile.restBy = Object.assign({}, S.profile.restBy); if (v) S.profile.restBy[b0] = v; else delete S.profile.restBy[b0]; persist('jd/meta'); closeSheet(sh); toast(v ? `${esc(b0)}: ${fmtRest(v)} rest` : `${esc(b0)} uses your default rest`); };
   } });
 }
@@ -6489,7 +6489,7 @@ const obLoad = () => { try { return obNeedAccount() ? JSON.parse(localStorage.ge
 // Creates an account with the signup function (no confirmation email). Returns an error message, or '' when it worked.
 // Recovery code (v199, Job 15 Nov): no reset emails can be sent, so each account has a one-time code to save.
 function openRecover(email, done) {
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Forgot password</div>
+  const sh = openSheet(`<div class="stack"><h2>Forgot password</h2>
     <p class="m0 f15 sec">Use the recovery code you saved when you made your account.</p>
     <div class="field"><label for="rc-em">Email</label><input class="input" id="rc-em" type="email" inputmode="email" autocomplete="email" value="${esc(email || '')}"></div>
     <div class="field"><label for="rc-code">Recovery code</label><input class="input num" id="rc-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="16"></div>
@@ -6802,7 +6802,7 @@ function importCSVFile(file) {
     const known = new Set([...LIB.map(e => e.name), ...S.customEx.map(e => e.name), ...Object.keys(ix().hist).map(baseName)]);
     const unknown = [...new Set(fresh.flatMap(w => w.ex.map(e => baseName(e.name))))].filter(n => !known.has(n));
     const dates = fresh.map(w => w.date).sort();
-    const sh = openSheet(`<div class="stack"><div class="eyebrow">Import preview</div>
+    const sh = openSheet(`<div class="stack"><h2>Import preview</h2>
       <div class="kpis"><div class="kpi"><b>${fresh.length}</b><span>new workouts</span></div><div class="kpi"><b>${fresh.reduce((a, w) => a + wSets(w), 0)}</b><span>sets</span></div><div class="kpi"><b>${res.list.length - fresh.length}</b><span>already here</span></div></div>
       ${dates.length ? `<div class="cap">${fmtDate(dates[0], { y: true })} to ${fmtDate(dates[dates.length - 1], { y: true })}. ${res.lb ? 'Weights are read as pounds.' : 'Weights are read as kg.'} If that’s wrong, change your unit in Me first.</div>` : ''}
       ${unknown.length ? `<div class="note">New exercise names (added as custom): ${esc(unknown.join(', '))}</div>` : ''}
@@ -6883,7 +6883,7 @@ async function doExport(kind) {
     try { await DL.save({ filename, data }); toast('Export saved'); return; }
     catch (e) { if (e && e.code === 'declined') return; if (e && e.code === 'rate_limited') { toast('A save prompt is already open.'); return; } }
   }
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Export</div><p class="m0 cap">Saving files isn’t available here. Copy the text below instead.</p><textarea class="f13 input num" style="min-height:240px" readonly id="ex-t"></textarea><button class="btn primary block" id="ex-c">Copy</button></div>`, {
+  const sh = openSheet(`<div class="stack"><h2>Export</h2><p class="m0 cap">Saving files isn’t available here. Copy the text below instead.</p><textarea class="f13 input num" style="min-height:240px" readonly id="ex-t"></textarea><button class="btn primary block" id="ex-c">Copy</button></div>`, {
     mount: b => { const t = b.querySelector('#ex-t'); t.value = data; b.querySelector('#ex-c').onclick = () => { navigator.clipboard.writeText(data).then(() => toast('Copied'), () => { t.focus(); t.select(); }); }; },
   });
 }
@@ -7325,7 +7325,7 @@ function viewAdmin() {
 }
 
 async function openInbox() {
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Inbox</div><div id="ib-r"></div><div><div class="eyebrow mb1">Feedback</div><div id="ib" class="cap">${skRows(3)}</div></div></div>`, { label: 'Inbox', mount: async b => {
+  const sh = openSheet(`<div class="stack"><h2>Inbox</h2><div id="ib-r"></div><div><div class="eyebrow mb1">Feedback</div><div id="ib" class="cap">${skRows(3)}</div></div></div>`, { label: 'Inbox', mount: async b => {
     // Reports (supabase/reports.sql). Missing until that SQL runs; then this section just stays empty.
     const reps = async () => {
       let r; try { r = await gymRpc('jobdone_reports_inbox', {}); } catch (e) { return; }
@@ -7346,7 +7346,7 @@ async function openInbox() {
   } });
 }
 function openDeleteAccount() {
-  const sh = openSheet(`<div class="stack"><div class="eyebrow">Delete account</div>
+  const sh = openSheet(`<div class="stack"><h2>Delete account</h2>
     <p class="m0 f15">This permanently deletes your account and everything in it: workouts, weights, steps, splits, measurements and photos. It can’t be undone.</p>
     <p class="m0 cap">Want a copy first? Use Me → Your data → Export backup.</p>
     <div class="field"><label for="da-t">Type DELETE to confirm</label><input class="input" id="da-t" autocomplete="off" autocapitalize="characters"></div>
@@ -7529,7 +7529,7 @@ function renderSignIn(stage = 'start', email = '', msg = '') {
 function openSetPassword(recovery = false) {
   // Changing a password asks for the current one; a reset link (recovery) has already proved who you are.
   const title = recovery ? 'Set a new password' : 'Change password';
-  openSheet(`<div class="stack"><div class="eyebrow">${esc(title)}</div>
+  openSheet(`<div class="stack"><h2>${esc(title)}</h2>
     <p class="m0 f15 sec">Use this with your email to sign in on any device.</p>
     ${recovery ? '' : `<div class="field"><label for="pw-cur">Current password</label><input class="input" id="pw-cur" type="password" autocomplete="current-password"></div>`}
     ${!recovery && MFA_ON ? `<div class="field"><label for="pw-code">Code from your authenticator app</label><input class="input num" id="pw-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>` : ''}
@@ -7589,7 +7589,7 @@ function renderMfa() {
 async function openMfa() {
   const on = await mfaFactor();
   if (on) {
-    return openSheet(`<div class="stack"><div class="eyebrow">Two-step sign-in</div><p class="m0 f15 sec">On. Signing in on a new device asks for a code from your authenticator app as well as your password.</p>
+    return openSheet(`<div class="stack"><h2>Two-step sign-in</h2><p class="m0 f15 sec">On. Signing in on a new device asks for a code from your authenticator app as well as your password.</p>
       <button class="btn block danger-fill" id="mfa-off">Turn off</button><p class="m0 c-neg cap" id="mfa-m"></p><button class="btn ghost block" data-a="closeSheet">Close</button></div>`, { label: 'Two-step sign-in', mount: (el, sh) => {
       el.querySelector('#mfa-off').onclick = async ev => { ev.currentTarget.disabled = true; const { error } = await SB.auth.mfa.unenroll({ factorId: on.id });
         if (error) { ev.currentTarget.disabled = false; el.querySelector('#mfa-m').textContent = 'Couldn’t turn it off. Try again.'; return; }
@@ -7599,7 +7599,7 @@ async function openMfa() {
   try { const { data } = await SB.auth.mfa.listFactors(); for (const x of (data && data.all || []).filter(x => x.status !== 'verified')) await SB.auth.mfa.unenroll({ factorId: x.id }); } catch (e) {}
   const { data, error } = await SB.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Job’s Done' });
   if (error || !data) { toast('Couldn’t start setup. Check your connection and try again.'); return; }
-  openSheet(`<div class="stack"><div class="eyebrow">Two-step sign-in</div>
+  openSheet(`<div class="stack"><h2>Two-step sign-in</h2>
     <p class="m0 f15 sec">After your password, Job’s Done will also ask for a 6-digit code from an authenticator app, so a stolen password isn’t enough.</p>
     <ol class="m0 f15 sec mfa-steps"><li>Add Job’s Done to an authenticator app: tap the button on this phone, or scan the code from another device.</li><li>Type the 6-digit code it shows.</li></ol>
     <a class="btn block" id="mfa-link" href="${esc(data.totp.uri)}">Add to authenticator on this phone</a>
