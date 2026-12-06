@@ -1346,10 +1346,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v236';
+const NEWS_ID = '2026-12-v237';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
-  ['Tidier pages', 'Page titles, pop-up titles and text sizes now match across the app.'],
+  ['Tidier pages', 'Page titles, text sizes, corners and spacing now match across the app.'],
   ['Pick muscles', 'Start a workout by tapping the muscles you want to train. You get a workout from the lifts you already do for them.'],
   ['Deload week', 'Taking a lighter week? Turn on Deload week in Settings, Workouts. Those sessions won’t change your last-time numbers.'],
   ['Rest-pause and cluster sets', 'Two new set types. Tap a set number to pick one.'],
