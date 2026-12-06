@@ -1346,10 +1346,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v237';
+const NEWS_ID = '2026-12-v238';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
-  ['Tidier pages', 'Page titles, text sizes, corners and spacing now match across the app.'],
+  ['Tidier pages', 'Titles, section labels, text sizes, corners and spacing now match across the app.'],
   ['Pick muscles', 'Start a workout by tapping the muscles you want to train. You get a workout from the lifts you already do for them.'],
   ['Deload week', 'Taking a lighter week? Turn on Deload week in Settings, Workouts. Those sessions won’t change your last-time numbers.'],
   ['Rest-pause and cluster sets', 'Two new set types. Tap a set number to pick one.'],
@@ -3027,7 +3027,7 @@ function progHistory() {
   let lastM = '', list = '';
   for (const w of ws) {
     const m = w.date.slice(0, 7);
-    if (m !== lastM) { list += `${lastM ? '</div></div>' : ''}<div class="card"><div class="mb1 eyebrow">${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}</div><div class="list">`; lastM = m; }
+    if (m !== lastM) { list += `${lastM ? '</div></div>' : ''}<div class="card"><div class="card-h"><span class="eyebrow">${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}</span></div><div class="list">`; lastM = m; }
     const sp = wSplit(w);
     list += `<button class="li" data-a="openWk" data-id="${w.id}"><span class="tag" style="width:6px;height:32px;border-radius:3px;background:${sp ? sp.color : 'var(--muted)'};flex:none"></span><div class="grow"><div class="t">${esc(w.splitName || 'Workout')}${w.skipped ? ' <span class="c-neg pill">Skipped</span>' : ''}</div><div class="s">${esc(fmtDate(w.date, { wd: true }))}${w.skipped ? '' : ' · ' + w.ex.length + ' exercises · ' + wSets(w) + ' sets'}${w.end && w.start ? ' · ' + fmtDur(w.end - w.start) : ''}</div></div><span class="num sec">${w.skipped ? '' : dvol(wVol(w))}</span>${I.right}</button>`;
   }
@@ -3723,7 +3723,7 @@ function partySum(d) {
   if (!rows.length) return '';
   const both = [...new Set(A.ex.filter(e => e.sets.some(x => x.done)).map(e => baseName(e.name)))].filter(x => rows.some(r => r[3].includes(x.slice(0, 26))));
   const li = (n, v, c, id) => { const st = id ? partyStreak(id) : null; return `<div class="li"><div class="grow"><div class="t ell">${esc(n)}</div>${st && st.n > 1 ? `<div class="s cap">${st.n} workouts together${st.k > 1 ? ` · ${st.k} weeks in a row` : ''}</div>` : ''}</div><span class="num cap">${dvol(v)} ${U()} · ${plural(c, 'set')}</span></div>`; };
-  return `<div class="card"><div class="mb1 eyebrow">Party</div><div class="list">${li('You', d.vol, d.sets)}${rows.map(r => li(String(r[0] || 'Friend').split(' ')[0], r[1], r[2], r[4])).join('')}</div>${both.length ? `<div class="cap mt2">Together: ${esc(both.slice(0, 4).join(', '))}${both.length > 4 ? ` +${both.length - 4}` : ''}</div>` : ''}</div>`;
+  return `<div class="card"><div class="card-h"><span class="eyebrow">Party</span></div><div class="list">${li('You', d.vol, d.sets)}${rows.map(r => li(String(r[0] || 'Friend').split(' ')[0], r[1], r[2], r[4])).join('')}</div>${both.length ? `<div class="cap mt2">Together: ${esc(both.slice(0, 4).join(', '))}${both.length > 4 ? ` +${both.length - 4}` : ''}</div>` : ''}</div>`;
 }
 // Same split as the friend who invited you (Job, 13 Nov: Mikey joined a Pull and got his own Full body).
 function useHostWorkout(host, xs) {
@@ -4632,7 +4632,7 @@ function summaryHTML() {
     <button class="back" data-a="sumBack" aria-label="Back to workout">${I.left}</button>
     <div><div class="eyebrow">Workout complete</div><h1>${esc(A.splitName)}</h1><button class="mt2 cap daychip" data-a="wkDay">${A.date ? esc(fmtDate(A.date, { wd: true })) : 'Today'} ▾ change day</button></div>
     <div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtDur((A.endAt || Date.now()) - A.start)}</b><span>time</span></div><div class="kpi"><b>${dvol(d.vol)}</b><span>${U()} volume</span></div><div class="kpi"><b>${d.sets}</b><span>sets</span></div><div class="kpi"><b class="${d.prs ? 'acc' : ''}">${d.prs}</b><span>PRs</span></div></div></div>
-    <div class="card sum-cmp"><div class="mb1 eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : `Your first ${esc(A.splitName)}`}</div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
+    <div class="card sum-cmp"><div class="card-h"><span class="eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : `Your first ${esc(A.splitName)}`}</span></div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
     ${partySum(d)}
     ${(() => { const lt = liftTimes(); return lt && lt.rows.length > 1 ? `<div class="card"><div class="card-h"><span class="eyebrow">Time per lift</span>${lt.rest ? `<span class="cap num">avg rest ${clock(lt.rest)}</span>` : ''}</div><div class="list">${lt.rows.map(([n, m]) => `<div class="li"><div class="grow t ell">${esc(n)}</div><span class="num cap">${m} min</span></div>`).join('')}</div></div>` : ''; })()}
     <div class="field"><label for="sum-note">Note</label><textarea class="input" id="sum-note" data-in="sumNote" placeholder="How did it go?">${esc(A.note || '')}</textarea></div>
@@ -4811,11 +4811,11 @@ function showRecap(id, fresh) {
         <div class="rc-bar was"><span>Last ${esc(fmtDate(d.prev.date))}</span><i><b style="width:${Math.round(pv / top * 100)}%"></b></i><em class="num">${dvol(pv)}</em></div>
         <div class="cap ${d.dv >= 0 ? 'c-pos' : ''}">${d.dv >= 0 ? `${Math.round(d.dv * 100)}% more volume than your last ${esc(d.w.splitName || 'workout')}` : d.w.planned && d.sets < d.w.planned ? `A shorter session: ${d.sets} of ${d.w.planned} planned sets done.` : `${Math.abs(Math.round(d.dv * 100))}% less volume than your last ${esc(d.w.splitName || 'workout')}`}</div></div>` : ''}
     </div>
-    ${d.prs.length ? `<div class="card"><div class="mb2 eyebrow">Personal records</div>${d.prs.map(p => `<div class="rc-pr"><span class="rc-medal" aria-hidden="true">PR</span><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc([p.types.map(t => PR_SAY[t] || t).join(' · '), prWas(p, d.w)].filter(Boolean).join(' · '))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('')}</div>` : ''}
+    ${d.prs.length ? `<div class="card"><div class="card-h"><span class="eyebrow">Personal records</span></div>${d.prs.map(p => `<div class="rc-pr"><span class="rc-medal" aria-hidden="true">PR</span><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc([p.types.map(t => PR_SAY[t] || t).join(' · '), prWas(p, d.w)].filter(Boolean).join(' · '))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('')}</div>` : ''}
     <button class="card row between rc-fold" aria-expanded="false" data-fold><span><span class="eyebrow">Every lift</span><span class="mt1 rc-fold-s">${plural(h.length, 'exercise')} · muscles worked</span></span>${I.down}</button>
-    <div class="rc-folded" hidden><div class="card"><div class="mb1 eyebrow">Exercises</div><div class="list">${h.map(({ e, t, dl }) => `<div class="li"><div class="grow"><div class="t">${esc(e.name)} ${pr.has(e.name) ? '<span class="pill pr">PR</span>' : ''}</div><div class="s num">${e.sets.map(setStr).join('  ·  ')}</div></div><div class="rc-right"><b class="num">${t ? setStr(t) : '—'}</b>${dl}</div></div>`).join('')}</div></div>
+    <div class="rc-folded" hidden><div class="card"><div class="card-h"><span class="eyebrow">Exercises</span></div><div class="list">${h.map(({ e, t, dl }) => `<div class="li"><div class="grow"><div class="t">${esc(e.name)} ${pr.has(e.name) ? '<span class="pill pr">PR</span>' : ''}</div><div class="s num">${e.sets.map(setStr).join('  ·  ')}</div></div><div class="rc-right"><b class="num">${t ? setStr(t) : '—'}</b>${dl}</div></div>`).join('')}</div></div>
     <div class="card"><div class="mb3 eyebrow">Muscles worked</div>${d.musL.map(([m, n]) => `<div class="rc-mu"><span>${esc(m)}</span><i><b style="width:${Math.round(n / mx * 100)}%"></b></i><em class="num">${n1(n)}</em></div>`).join('')}</div></div>
-    ${(() => { const gr = d.w.ex.map(e => goalState(e.name)).filter(G => G && G.hit === d.w.date); return gr.length ? `<div class="card"><div class="mb2 eyebrow">Goal reached</div>${gr.map(G => `<div class="row between"><span>${esc(G.name)}</span><span class="num fw6">${dw(G.w)} ${U()} × ${G.r}</span></div>`).join('')}</div>` : ''; })()}
+    ${(() => { const gr = d.w.ex.map(e => goalState(e.name)).filter(G => G && G.hit === d.w.date); return gr.length ? `<div class="card"><div class="card-h"><span class="eyebrow">Goal reached</span></div>${gr.map(G => `<div class="row between"><span>${esc(G.name)}</span><span class="num fw6">${dw(G.w)} ${U()} × ${G.r}</span></div>`).join('')}</div>` : ''; })()}
     ${(() => { const nb = badgeList().filter(b => b.at === d.w.date); return nb.length ? `<div class="card"><div class="mb3 eyebrow">${nb.length > 1 ? 'Badges' : 'Badge'} earned</div><div class="badges">${nb.map(badgeHTML).join('')}</div></div>` : ''; })()}
     <div class="card rc-week"><div class="row between"><span class="eyebrow">This week</span><span class="cap">${esc(streakText())}</span></div>
       <div class="rc-dots">${Array.from({ length: tgt }, (_, i) => `<i class="${i < wk ? 'on' : ''}"></i>`).join('')}</div>
@@ -5260,7 +5260,7 @@ function showMonth(ym) {
       <div class="rc-bar was"><span>${esc(monthName(addMonths(ym, -1)).split(' ')[0])}</span><i><b style="width:${Math.round(d.pvol / Math.max(d.vol, d.pvol) * 100)}%"></b></i><em class="num">${dvol(d.pvol)}</em></div>
       <div class="cap ${dv >= 0 ? 'c-pos' : ''}">${Math.abs(Math.round(dv * 100))}% ${dv >= 0 ? 'more' : 'less'} volume than last month</div></div>` : ''}</div>
     <div class="card"><div class="kpis rc-k"><div class="kpi"><b>${d.days}</b><span>days trained</span></div><div class="kpi"><b>${d.sets}</b><span>sets</span></div><div class="kpi"><b>${wd == null ? '—' : bw(wd, true)}</b><span>${U()} weight</span></div><div class="kpi"><b>${d.steps ? n0(d.steps) : '—'}</b><span>avg steps</span></div></div></div>
-    ${d.top.length ? `<div class="card"><div class="mb2 eyebrow">Personal records</div>${d.top.slice(0, 6).map(p => `<div class="rc-pr"><span class="rc-medal" aria-hidden="true">PR</span><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc(fmtDate(p.date))} · ${esc(p.types.join(' · '))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('')}</div>` : ''}
+    ${d.top.length ? `<div class="card"><div class="card-h"><span class="eyebrow">Personal records</span></div>${d.top.slice(0, 6).map(p => `<div class="rc-pr"><span class="rc-medal" aria-hidden="true">PR</span><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc(fmtDate(p.date))} · ${esc(p.types.join(' · '))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('')}</div>` : ''}
     ${d.musL.length ? `<div class="card"><div class="mb3 eyebrow">Sets by muscle</div>${d.musL.slice(0, 6).map(([m, n]) => `<div class="rc-mu"><span>${esc(m)}</span><i><b style="width:${Math.round(n / mx * 100)}%"></b></i><em class="num">${Math.round(n)}</em></div>`).join('')}</div>` : ''}
     ${d.badges.length ? `<div class="card"><div class="mb3 eyebrow">Badges earned</div><div class="badges">${d.badges.map(badgeHTML).join('')}</div></div>` : ''}
     <div class="grid2"><button class="btn block" id="rc-share">Share</button><button class="btn primary block" id="rc-done">Done</button></div></div>`;
@@ -5413,7 +5413,7 @@ function measCard() {
   const m = S.meas || {}, ds = Object.keys(m).sort(), f = ds[0] && m[ds[0]], l = ds.length && m[ds[ds.length - 1]];
   const rows = MEAS.filter(([k]) => l && l[k]).map(([k, n]) => { const first = ds.map(d => m[d][k]).find(Boolean); const dd = l[k] - first; return `<tr><td>${n}</td><td class="r num">${trim(l[k])} cm</td><td class="r num ${dd < 0 ? 'c-pos' : 'sec'}">${ds.length > 1 && Math.abs(dd) > 0.05 ? (dd > 0 ? '+' : '−') + trim(Math.abs(Math.round(dd * 10) / 10)) : ''}</td></tr>`; }).join('');
   return `<div class="card"><div class="card-h"><span class="eyebrow">Measurements</span><span class="cap">optional</span></div>
-    ${rows ? `<table class="tbl"><tr><th>Area</th><th class="r">Latest</th><th class="r">Since ${esc(fmtDate(ds[0]))}</th></tr>${rows}</table>` : `<div class="cap">No measurements yet.</div>`}
+    ${rows ? `<table class="tbl"><tr><th>Area</th><th class="r">Latest</th><th class="r">Since ${esc(fmtDate(ds[0]))}</th></tr>${rows}</table>` : `<div class="empty">No measurements yet.</div>`}
     <div class="mt3 row g4"><button class="link" data-a="meas">Add measurements</button><button class="link" data-a="photos">Progress photos</button></div></div>`;
 }
 function openMeas() {
@@ -5939,7 +5939,7 @@ function pickExercise(onPick, opts = {}) {
       L.onclick = ev => {
         if (ev.target.closest('[data-only]')) { scoped = !scoped; redraw(); return; }
         const inf = ev.target.closest('[data-info]');
-        if (inf) { ev.stopPropagation(); const nm = inf.dataset.info, h = howtoHTML(nm, true); openSheet(`<div class="stack"><h2>${esc(nm)}</h2><div class="cap">${esc(exInfo(nm).muscle)} · ${esc(PK_EQ[exInfo(nm).equip] || exInfo(nm).equip)}</div>${h || '<div class="cap">No how-to for this one yet.</div>'}</div>`, { label: nm, over: true }); return; }
+        if (inf) { ev.stopPropagation(); const nm = inf.dataset.info, h = howtoHTML(nm, true); openSheet(`<div class="stack"><h2>${esc(nm)}</h2><div class="cap">${esc(exInfo(nm).muscle)} · ${esc(PK_EQ[exInfo(nm).equip] || exInfo(nm).equip)}</div>${h || '<div class="empty">No how-to for this one yet.</div>'}</div>`, { label: nm, over: true }); return; }
         const p = ev.target.closest('[data-pick]'), nw = ev.target.closest('[data-pick-new]');
         if (nw) { openExForm(q.trim().replace(/\s+/g, ' '), { muscle: mf, onSave: created }); return; }
         if (!p) return;
