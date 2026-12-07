@@ -34,3 +34,23 @@ Checked 7 Dec 2026. Sources: App Store id6449883528, liftcard.app, TikTok @joech
 2. Tracking without an account.
 3. Partner matching once we have enough users.
 4. Apple Watch app after the move to Capacitor.
+
+## Built in v239 (7 Dec)
+- Gym check-in: + → Gym check-in. Counts the day for the week, streak, badges and friends. Doesn't move the rotation. Undo in the toast. Tags your gym if you're at one.
+- Reps and Sets graphs on every exercise, next to e1RM, Top set and Volume.
+
+## Already had (no work needed)
+- Warning before finishing with unticked sets; edit a finished workout's length; sound on/off in the workout menu;
+  share links that add a copy of a split; per-exercise left/right and per-gym graphs; monthly report; photo stories with a caption.
+
+## Next, each needs Job's yes
+1. Text posts and questions in the feed (small SQL: allow a 'text' kind in jobdone_posts, 280 characters, friends only).
+   Better than his: a post can attach your last set of a lift, so "form check?" or "is this a PR?" shows the numbers.
+2. Copy a friend's split (SQL: a "Let friends copy my splits" switch, off by default, plus one read function).
+   Better than his: "Train it with them" starts a party on that split.
+3. Gym partner matching (SQL, opt-in, off by default). Only people at your own gym, matched by the hours you usually train
+   (from workout start times) and the splits you run. No photos, no strangers' cards, 18+ only, report and block from day one.
+4. Track without an account (no SQL, touches sign-up). Use the app on the phone only, then "Save your progress" after the first
+   workout moves everything into a new account. Risk: data is lost if the phone is wiped before then, so the nudge must be clear.
+5. After Capacitor: Apple Watch, Lock Screen rest timer, native notifications.
+6. Parked by Job: exercise pictures; paid tier and program shop wait for the store release.
