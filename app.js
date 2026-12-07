@@ -1346,9 +1346,11 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v238';
+const NEWS_ID = '2026-12-v239';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Gym check-in', 'Went to the gym but don’t want to log? Tap + and pick Gym check-in. The day still counts for your week and your friends see it.'],
+  ['Reps and sets graphs', 'Each exercise’s graph can now show total reps or sets per workout, next to e1RM, top set and volume.'],
   ['Tidier pages', 'Titles, section labels, text sizes, corners and spacing now match across the app.'],
   ['Pick muscles', 'Start a workout by tapping the muscles you want to train. You get a workout from the lifts you already do for them.'],
   ['Deload week', 'Taking a lighter week? Turn on Deload week in Settings, Workouts. Those sessions won’t change your last-time numbers.'],
@@ -2671,7 +2673,7 @@ function viewToday() {
     if (trained) done++;
     const cls = (trained ? 'done' : skipped ? 'miss' : d > T ? 'future' : d === T ? 'today' : '') + (past && d === t ? ' sel' : '');
     const sp = wk.find(w => !w.skipped);
-    return `<button class="d" data-a="day" data-k="${d}" aria-label="${esc(fmtDate(d, { wd: true }))}"><span>${WD[parseYmd(d).getDay()].slice(0, 1)}</span><span class="dot ${cls}" ${sp && wSplit(sp) ? `style="background:${wSplit(sp).color};border-color:${wSplit(sp).color};color:${inkOn(wSplit(sp).color)}"` : ''} title="${esc(fmtDate(d, { wd: true }))}${sp ? ': ' + esc(sp.splitName) : skipped ? ': skipped' : ''}">${sp ? esc(splitTag(sp.splitName)) : skipped ? '×' : ''}</span></button>`;
+    return `<button class="d" data-a="day" data-k="${d}" aria-label="${esc(fmtDate(d, { wd: true }))}"><span>${WD[parseYmd(d).getDay()].slice(0, 1)}</span><span class="dot ${cls}" ${sp && wSplit(sp) ? `style="background:${wSplit(sp).color};border-color:${wSplit(sp).color};color:${inkOn(wSplit(sp).color)}"` : ''} title="${esc(fmtDate(d, { wd: true }))}${sp ? ': ' + esc(sp.splitName) : skipped ? ': skipped' : ''}">${sp ? (sp.checkin ? '✓' : esc(splitTag(sp.splitName))) : skipped ? '×' : ''}</span></button>`;
   }).join('');
   const prs = past ? ix().prs.filter(x => x.date === t) : ix().prs.slice(-3).reverse();
   return `<div class="stack">
@@ -2704,7 +2706,7 @@ function viewToday() {
     <b class="num st-n">${n0(steps)}</b><span class="cap">of ${n0(goal)}</span>
   </button>
   </div>
-  ${past ? '' : (() => { const lsHTML = (() => { const tw = Object.values(S.workouts).filter(w => w.date === T && !w.skipped).sort(sortW).pop(), lw2 = tw || Object.values(S.workouts).filter(w => !w.skipped && w.date < T).sort(sortW).pop(); if (!lw2) return '';
+  ${past ? '' : (() => { const lsHTML = (() => { const tw = Object.values(S.workouts).filter(w => w.date === T && !w.skipped && !w.checkin).sort(sortW).pop(), lw2 = tw || Object.values(S.workouts).filter(w => !w.skipped && !w.checkin && w.date < T).sort(sortW).pop(); if (!lw2) return '';
     // Last session as one row (review 2): tap for the recap. Editing it lives on that day (tap its mark in the week).
     const sp = wSplit(lw2), sets = lw2.ex.reduce((a, e) => a + e.sets.filter(x => x.done !== false && x.t !== 'warm').length, 0);
     return `<div class="last-row lr-in"><button class="lr-main" data-a="recap" data-id="${lw2.id}"><i class="lr-dot" style="background:${sp ? sp.color : 'var(--pos)'}"></i><div class="grow"><div class="cap">${tw ? 'Today’s session' : 'Last session · ' + relDay(lw2.date)}</div><div class="lr-n ell">${esc(lw2.splitName)}</div><div class="cap num ell">${[plural(lw2.ex.length, 'lift'), n0(wVol(lw2)) + ' ' + U(), lw2.end && lw2.start && lw2.end - lw2.start >= 6e4 ? fmtDur(lw2.end - lw2.start) : plural(sets, 'set')].join(' · ')}</div></div><span class="lr-go">Recap</span>${I.right}</button><button class="icon-btn lr-more" data-a="lastMenu" data-id="${lw2.id}" aria-label="More for this workout">${I.more || '⋯'}</button></div>`; })();
@@ -3029,7 +3031,7 @@ function progHistory() {
     const m = w.date.slice(0, 7);
     if (m !== lastM) { list += `${lastM ? '</div></div>' : ''}<div class="card"><div class="card-h"><span class="eyebrow">${MON[+m.slice(5) - 1]} ${m.slice(0, 4)}</span></div><div class="list">`; lastM = m; }
     const sp = wSplit(w);
-    list += `<button class="li" data-a="openWk" data-id="${w.id}"><span class="tag" style="width:6px;height:32px;border-radius:3px;background:${sp ? sp.color : 'var(--muted)'};flex:none"></span><div class="grow"><div class="t">${esc(w.splitName || 'Workout')}${w.skipped ? ' <span class="c-neg pill">Skipped</span>' : ''}</div><div class="s">${esc(fmtDate(w.date, { wd: true }))}${w.skipped ? '' : ' · ' + w.ex.length + ' exercises · ' + wSets(w) + ' sets'}${w.end && w.start ? ' · ' + fmtDur(w.end - w.start) : ''}</div></div><span class="num sec">${w.skipped ? '' : dvol(wVol(w))}</span>${I.right}</button>`;
+    list += `<button class="li" data-a="openWk" data-id="${w.id}"><span class="tag" style="width:6px;height:32px;border-radius:3px;background:${sp ? sp.color : 'var(--muted)'};flex:none"></span><div class="grow"><div class="t">${esc(w.splitName || 'Workout')}${w.skipped ? ' <span class="c-neg pill">Skipped</span>' : ''}</div><div class="s">${esc(fmtDate(w.date, { wd: true }))}${w.skipped || w.checkin ? '' : ' · ' + w.ex.length + ' exercises · ' + wSets(w) + ' sets'}${w.end && w.start && !w.checkin ? ' · ' + fmtDur(w.end - w.start) : ''}</div></div><span class="num sec">${w.skipped || w.checkin ? '' : dvol(wVol(w))}</span>${I.right}</button>`;
   }
   if (lastM) list += '</div></div>';
   const trained = ws.filter(w => !w.skipped).length;
@@ -3134,8 +3136,9 @@ function viewExercise(v) {
   if (!v.metric) v.metric = 'e1';
   const sel = v.sel === 'both' ? sides.map(s => `${b} (${s})`) : [v.sel];
   const colors = ['var(--text)', 'var(--accent)'];
-  const metricOf = s => v.metric === 'e1' ? s.e1 : v.metric === 'top' ? (s.top ? s.top.w : 0) : s.vol;
-  const series = sel.map((n, i) => ({ name: n, pts: (h[n] || []).filter(s => metricOf(s) > 0).map(s => ({ x: ts(s.date), y: U() === 'lb' ? metricOf(s) * LB : metricOf(s) })), color: colors[i], dots: true, noArea: sel.length > 1 }));
+  const metricOf = s => v.metric === 'e1' ? s.e1 : v.metric === 'top' ? (s.top ? s.top.w : 0) : v.metric === 'reps' ? s.sets.filter(validSet).reduce((a, x) => a + x.r, 0) : v.metric === 'sets' ? s.sets.filter(validSet).length : s.vol;
+  const plain = v.metric === 'reps' || v.metric === 'sets'; // counts, not weights: no lb conversion
+  const series = sel.map((n, i) => ({ name: n, pts: (h[n] || []).filter(s => metricOf(s) > 0).map(s => ({ x: ts(s.date), y: U() === 'lb' && !plain ? metricOf(s) * LB : metricOf(s) })), color: colors[i], dots: true, noArea: sel.length > 1 }));
   const main = sel[sel.length - 1];
   const B = v.gym ? (h[main] || []).reduce((o, x) => { for (const t of x.sets) if (validSet(t)) { o.maxW = Math.max(o.maxW, t.w); o.e1 = Math.max(o.e1, e1(t)); o.vol = Math.max(o.vol, setVol(t)); } return o; }, emptyBest()) : (ix().best[main] || emptyBest());
   const sessions = (h[main] || []);
@@ -3153,8 +3156,8 @@ function viewExercise(v) {
   <div class="card"><div class="kpis"><div class="kpi"><b>${e1f(B.e1)}</b><span>best e1RM ${infoBtn('e1rm')}</span></div><div class="kpi"><b>${B.maxW ? dw(B.maxW) : '—'}</b><span>heaviest</span></div><div class="kpi"><b>${B.vol ? dvol(B.vol) : '—'}</b><span>best set (${U()}) ${infoBtn('volume')}</span></div></div>
   ${bw && B.e1 && ['barbell', 'dumbbell', 'smith'].includes(exInfo(main).equip) ? `<div class="mt3 cap">Strength-to-weight: e1RM is <b class="c-text num">${(B.e1 / bw.w).toFixed(2)}×</b> your body weight${(() => { const old = sessions.filter(s => daysBetween(s.date, today()) >= 60 && s.e1 > 0); if (!old.length) return ''; const o = old[old.length - 1]; const ow = weightOn(o.date); return ow ? ` (was ${(Math.max(...old.map(s => s.e1)) / ow.w).toFixed(2)}× two months ago)` : ''; })()}.</div>` : ''}</div>
   ${(G => G ? `<div class="card">${goalRow(G)}<button class="mt2 link cap" data-a="goal" data-k="${esc(main)}">Edit goal</button></div>` : `<button class="card tight row between" data-a="goal" data-k="${esc(main)}"><span>Set a goal</span><span class="cap">e.g. ${esc(dw(Math.ceil(((B.maxW || 20) * 1.1) / 2.5) * 2.5))} ${U()} × 5</span></button>`)(goalState(main))}
-  <div class="card"><div class="mb3 seg">${[['e1', 'e1RM'], ['top', 'Top set'], ['vol', 'Volume']].map(([k, l]) => `<button class="${v.metric === k ? 'on' : ''}" data-a="exMetric" data-k="${k}">${l}</button>`).join('')}</div>
-    ${lineChart({ series, h: 180, yfmt: x => v.metric === 'vol' ? n0(x) : trim(Math.round(x * 10) / 10), art: 'base' })}
+  <div class="card"><div class="mb3 seg">${[['e1', 'e1RM'], ['top', 'Top set'], ['vol', 'Volume'], ['reps', 'Reps'], ['sets', 'Sets']].map(([k, l]) => `<button class="${v.metric === k ? 'on' : ''}" data-a="exMetric" data-k="${k}">${l}</button>`).join('')}</div>
+    ${lineChart({ series, h: 180, yfmt: x => v.metric === 'vol' || plain ? n0(x) : trim(Math.round(x * 10) / 10), art: 'base' })}
     ${sel.length > 1 ? `<div class="mt2 legend">${sel.map((n, i) => `<span><i style="background:${colors[i]}"></i>${sideOf(n) === 'L' ? 'Left' : 'Right'}</span>`).join('')}</div>` : ''}
   </div>
   <div class="card"><div class="card-h"><span class="eyebrow">Best sets${sel.length > 1 ? ' · right side' : ''}</span><span class="cap">heaviest weight for at least N reps</span></div>
@@ -3185,10 +3188,10 @@ function viewWorkout(v) {
   const w = S.workouts[v.id]; if (!w) return backBtn();
   const pr = new Map(ix().prs.filter(p => p.wid === w.id).map(p => [p.ex, p]));
   const ed = !!v.edit;
-  return `<div class="stack"><div class="row between">${backBtn()}<div class="g2 row">${!ed && !w.skipped ? '<button class="btn sm" data-a="repeatWk">Do again</button><button class="btn sm" data-a="recap">Recap</button>' : ''}<button class="btn sm" data-a="wkEdit">${ed ? 'Done' : 'Edit'}</button></div></div>
+  return `<div class="stack"><div class="row between">${backBtn()}<div class="g2 row">${!ed && !w.skipped && !w.checkin ? '<button class="btn sm" data-a="repeatWk">Do again</button><button class="btn sm" data-a="recap">Recap</button>' : ''}<button class="btn sm" data-a="wkEdit">${ed ? 'Done' : 'Edit'}</button></div></div>
   <div class="pt0 top"><div><div class="eyebrow">${esc(fmtDate(w.date, { wd: true, y: true }))}${w.src === 'import' ? ' · imported' : ''}</div><h1>${esc(w.splitName || 'Workout')}</h1></div></div>
   ${ed ? `<div class="grid2"><div class="field"><label for="wk-date">Date</label><input class="input" type="date" id="wk-date" data-in="wkDate" value="${w.date}"></div><div class="field"><label for="wk-split">Split</label><select class="input" id="wk-split" data-in="wkSplit">${S.splits.map(s => `<option value="${s.id}" ${wSplit(w) === s ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div></div>` : ''}
-  ${w.skipped ? `<div class="card"><div class="empty">This session was skipped.</div></div>` : `<div class="card"><div class="kpis"><div class="kpi"><b>${dvol(wVol(w))}</b><span>${U()} volume</span></div><div class="kpi"><b>${wSets(w)}</b><span>sets</span></div><div class="kpi"><b>${w.end && w.start ? fmtDur(w.end - w.start) : '—'}</b><span>duration</span></div></div>${w.energy ? `<div class="mt3 cap">Energy ${w.energy}/5</div>` : ''}${w.note ? `<div class="mt3 note">${esc(w.note)}</div>` : ''}</div>`}
+  ${w.skipped ? `<div class="card"><div class="empty">This session was skipped.</div></div>` : w.checkin ? `<div class="card"><div class="empty">Checked in at ${esc(hm(w.start))}. No sets logged.</div></div>` : `<div class="card"><div class="kpis"><div class="kpi"><b>${dvol(wVol(w))}</b><span>${U()} volume</span></div><div class="kpi"><b>${wSets(w)}</b><span>sets</span></div><div class="kpi"><b>${w.end && w.start ? fmtDur(w.end - w.start) : '—'}</b><span>duration</span></div></div>${w.energy ? `<div class="mt3 cap">Energy ${w.energy}/5</div>` : ''}${w.note ? `<div class="mt3 note">${esc(w.note)}</div>` : ''}</div>`}
   ${w.ex.map((e, ei) => `<div class="card tight"><div class="row between"><button class="f17 ex-name" data-a="openEx" data-name="${esc(e.name)}">${esc(liftName(e.name) + (sideOf(e.name) ? ` (${sideOf(e.name)})` : ''))}</button>${pr.has(e.name) ? `<span class="pill pr">PR · ${esc(pr.get(e.name).types[0])}</span>` : ''}</div>
     ${ed ? `<button class="eq-chip" data-a="wkEq" data-e="${ei}">${esc(eqLine(e.name))} ▾</button>` : `<div class="eq-chip eq-ro">${esc(eqLine(e.name))}</div>`}
     ${e.note ? `<div class="mt1 cap">${esc(e.note)}</div>` : ''}
@@ -6034,13 +6037,24 @@ function openStart() {
   const act = S.splits.filter(s => !s.archived).sort((a, b) => (b === nx) - (a === nx));
   const sh = openSheet(`<div class="stack"><h2>Start a workout</h2><div class="list">${act.map(sp => { const l = lastOfSplit(sp); return `<button class="li" data-st="${sp.id}"><span class="tag" style="width:8px;height:36px;border-radius:4px;background:${sp.color};flex:none"></span><div class="grow"><div class="t">${esc(sp.name)} ${sp === nx ? '<span class="pill">Next up</span>' : ''}</div><div class="s">${plural(sp.ex.length, 'exercise')} · ${l ? relDay(l.date) : 'not done yet'}</div></div>${I.right}</button>`; }).join('')}
     <button class="li" data-go="mus"><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Pick muscles</div><div class="s">Tap what you want to train, get a workout</div></div>${I.right}</button>
-    <button class="li" data-st=""><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Empty workout</div><div class="s">Pick exercises as you go</div></div>${I.right}</button></div>
+    <button class="li" data-st=""><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Empty workout</div><div class="s">Pick exercises as you go</div></div>${I.right}</button>
+    <button class="li" data-go="checkin"><span style="width:8px;flex:none"></span><div class="grow"><div class="t">Gym check-in</div><div class="s">Count today without logging sets</div></div>${I.right}</button></div>
     <div class="row between"><button class="link" data-go="splits">Edit splits and rotation</button><button class="link" data-go="new">New split</button></div></div>`, {
     label: 'Start workout',
     mount: b => { b.onclick = ev => {
-      const g = ev.target.closest('[data-go]'); if (g) { closeSheet(sh); if (g.dataset.go === 'mus') openMusclePick(); else if (g.dataset.go === 'new') openNewSplit(); else { NAV.tab = 'splits'; NAV.stack = []; render(); } return; }
+      const g = ev.target.closest('[data-go]'); if (g) { closeSheet(sh); if (g.dataset.go === 'mus') openMusclePick(); else if (g.dataset.go === 'checkin') gymCheckIn(); else if (g.dataset.go === 'new') openNewSplit(); else { NAV.tab = 'splits'; NAV.stack = []; render(); } return; }
       const x = ev.target.closest('[data-st]'); if (!x) return; closeSheet(sh); startWorkout(x.dataset.st || null); }; },
   });
+}
+// Gym check-in (from Lift Card, Job 7 Dec): counts the day for the week, streak and friends without logging sets.
+// A workout with no exercises, so totals, PRs and the rotation skip it on their own.
+function gymCheckIn() {
+  const T = today();
+  if (Object.values(S.workouts).some(w => w.date === T && !w.skipped)) return toast('Today already counts.');
+  const now = Date.now(), w = { id: uid(), date: T, splitId: null, splitName: 'Gym check-in', start: now, end: now, note: '', energy: null, checkin: true, ex: [] };
+  const gc = GAME_ON && gymOn() && gymCur(); if (gc) w.gym = gc.gym_id;
+  S.workouts[w.id] = w; invalidate(); persist(monthPath(T)); rerender(); statSync();
+  toast('Checked in. Today counts.', 0, () => { delete S.workouts[w.id]; invalidate(); persist(monthPath(T)); rerender(); statSync(); });
 }
 function openRotation() {
   let order = S.rotation.slice();
@@ -6826,7 +6840,7 @@ function exportCSV() {
   const TY = { warm: 'warmup', drop: 'dropset', fail: 'failure', rp: 'rest-pause', cl: 'cluster' }; // never write 'work': the importer reads anything starting with w as a warm-up
   const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   for (const w of Object.values(S.workouts).sort(sortW)) {
-    if (w.skipped) { lines.push([w.date, q(w.splitName), '', '', '', '', 'skipped'].join(',')); continue; }
+    if (w.skipped || w.checkin) { lines.push([w.date, q(w.splitName), '', '', '', '', w.checkin ? 'check-in' : 'skipped'].join(',')); continue; }
     for (const e of w.ex) e.sets.forEach((s, i) => lines.push([w.date, q(w.splitName), q(e.name), i + 1, s.w == null ? '' : s.w, s.r == null ? '' : s.r, q(e.note || ''), TY[s.t] || '', s.rpe || ''].join(',')));
   }
   return lines.join('\n') + '\n';
