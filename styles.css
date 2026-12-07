@@ -1392,7 +1392,8 @@ body:has(.sheet-wrap) #tour { visibility: hidden; } /* the plate loader or keypa
 .fring.gym { box-shadow: 0 0 0 2.5px #2FBF71; } .fring.done { box-shadow: 0 0 0 2.5px var(--accent); }
 .fring.rest { box-shadow: none; outline: 2px dashed var(--text2); outline-offset: -1px; }
 .fr-share { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: var(--text2); font: inherit; font-size: calc(17px * var(--ts, 1)); }
-.fr-cam { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink, #fff); }
+.fr-say { background: none; border: 0; padding: 10px 0; color: inherit; font: inherit; text-align: left; min-height: 44px; }
+.fr-cam { border: 0; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink, #fff); }
 .fr-cam svg { width: 22px; height: 22px; }
 .fr-empty { padding: var(--s6) var(--s4); }
 .card.po { padding: 0; overflow: hidden; }

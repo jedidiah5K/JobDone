@@ -1346,9 +1346,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v239';
+const NEWS_ID = '2026-12-v240';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Posts', 'Ask your friends something or share a thought from the top of Friends. You can attach one of your latest sets, so a question like “is this a PR?” comes with the numbers.'],
   ['Gym check-in', 'Went to the gym but don’t want to log? Tap + and pick Gym check-in. The day still counts for your week and your friends see it.'],
   ['Reps and sets graphs', 'Each exercise’s graph can now show total reps or sets per workout, next to e1RM, top set and volume.'],
   ['Tidier pages', 'Titles, section labels, text sizes, corners and spacing now match across the app.'],
@@ -1903,9 +1904,9 @@ const PO_OPEN = new Set();
 document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('po-dd')) d.open ? PO_OPEN.add(d.dataset.po) : PO_OPEN.delete(d.dataset.po); }, true);
 function postHTML(p) {
   const b = p.body || {}, mine = USER && p.user_id === USER.id, rc = p.reacts || {}, cm = p.comments || [], fr = (FRIENDS || []).find(f => f.id === p.user_id), t = fr ? (fr.card || {}).t : theme();
-  const who = mine ? 'You' : p.n || 'Friend', story = p.kind === 'snap';
+  const who = mine ? 'You' : p.n || 'Friend', story = p.kind === 'snap', said = p.kind === 'text';
   const left = Math.max(1, Math.round((new Date(p.at).getTime() + 864e5 - Date.now()) / 36e5));
-  const sub = (story ? 'Story' : 'Finished a workout') + ' · ' + agoShort(p.at);
+  const sub = (story ? 'Story' : said ? 'Post' : 'Finished a workout') + ' · ' + agoShort(p.at);
   const ph = p.photo && /^data:image\/jpeg;base64,/.test(p.photo) ? `<div class="po-media" data-dbl="${p.id}"><img alt="${story ? 'Story' : 'Workout photo'} from ${esc(who)}" src="${p.photo}">${story ? `<span class="po-badge">${left}h left</span>` : ''}<i class="po-burst" aria-hidden="true"></i></div>` : '';
   const nLifts = Array.isArray(b.ex) && b.ex.length ? b.ex.length : String(b.l || '').replace(/\D/g, '') || '—';
   const wk = p.kind === 'stamp' ? `<section class="po-wk"><div class="po-wk-h"><b>${esc(b.sp || 'Workout')}</b>${+b.pr > 0 ? `<span class="pill pr">${Math.floor(+b.pr)} PR${+b.pr > 1 ? 's' : ''}</span>` : ''}</div>
@@ -1915,7 +1916,7 @@ function postHTML(p) {
       return `<details class="po-dd" data-po="${esc(String(p.id))}" ${PO_OPEN.has(String(p.id)) ? 'open' : ''}><summary><span class="po-see">Show lifts</span><span class="po-hide">Hide lifts</span></summary><div class="po-lifts">${L.map(row).join('')}</div></details>`; })() : ''}
     ${Array.isArray(b.pt) && b.pt.length ? `<div class="po-team"><div class="po-team-h"><span>Trained as a team</span><b class="num">${esc(String(b.tv || ''))}</b></div><div class="po-lifts">${b.pt.slice(0, 6).map((x, i) => `<div><span>${esc(String(x[0] || who))}${i === 0 && b.pt.length > 1 ? ' <i class="pill pr">MVP</i>' : ''}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`).join('')}</div></div>` : ''}
     ${b.h ? `<p class="po-line">${esc(b.h)}</p>` : ''}</section>` : '';
-  const cap = b.c ? `<p class="po-cap">${esc(b.c)}</p>` : '';
+  const cap = (b.c ? `<p class="po-cap">${esc(b.c)}</p>` : '') + (said && Array.isArray(b.s) && b.s[0] ? `<div class="po-lifts"><div><span>${esc(String(b.s[0]))}</span><b class="num">${esc(String(b.s[1] || ''))}</b></div></div>` : '');
   const sum = REACTS.filter(e => rc[e]).map(e => `<span class="po-rx${p.mine === e ? ' on' : ''}">${e}<b class="num">${rc[e]}</b></span>`).join('');
   const last = cm.slice(-2).map(c => { const own = USER && c.u === USER.id, cf = (FRIENDS || []).find(f => f.id === c.u); // faces beside names (Job, 15 Nov)
     const who = x => cf && !own ? `<button class="cm-who" data-a="friendOpen" data-k="${esc(c.u)}" aria-label="${esc(c.n || 'Friend')}’s card">${x}</button>` : x;
@@ -1970,7 +1971,7 @@ function viewFriends() {
   if (tab === 'feed') return `${head}
     ${inboxHTML()}
     ${list.length ? frFaces(list) : ''}
-    ${HOSTED && USER && !DEMO && !SO().off ? `<button class="card fr-share" data-a="snap">${myFace()}<span class="grow">Share a story</span><span class="fr-cam">${IC.cam}</span></button>` : ''}
+    ${HOSTED && USER && !DEMO && !SO().off ? `<div class="card fr-share">${myFace()}<button class="grow fr-say" data-a="textPost">Ask or share something</button><button class="fr-cam" data-a="snap" aria-label="Share a story" title="Share a story">${IC.cam}</button></div>` : ''}
     ${FEED === undefined ? skPost() + skPost() : posts.length ? posts.map(postHTML).join('') : list.length ? '<div class="empty fr-empty">Nothing from the last 24 hours yet. Finish a workout and it shows up here.</div>' : frSwap()}
   </div>`;
   return `${head}
@@ -2242,6 +2243,24 @@ function snapStart() {
     const ok = b.querySelector('#sn-ok'); ok.onclick = async () => { ok.disabled = true;
       try { await gymRpc('jobdone_post', { p_kind: 'snap', p_body: { th: theme(), c: b.querySelector('#sn-c').value.trim().slice(0, 60) }, p_photo: d }); closeSheet(sh); toast('Story posted'); FEED = null; rerender(); }
       catch (e) { ok.disabled = false; postErr(e); } }; } }); });
+}
+// Text posts (from Lift Card, Job 7 Dec): ask friends something or share a thought, up to 280 characters.
+// Better than his: attach one of your latest sets, so "is this a PR?" or "form check?" comes with the numbers.
+function textPostStart() {
+  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Friends first.');
+  const last = ix().ws.filter(w => !w.skipped && w.ex.length).sort(sortW).pop(), H = ix().hist;
+  const sets = last ? last.ex.map(e => { const h = (H[e.name] || []).find(x => x.wid === last.id), t = h && h.top; return t ? [baseName(e.name), t.w > 0 ? `${dw(t.w)} ${U()} × ${t.r}` : plural(t.r, 'rep')] : null; }).filter(Boolean).slice(0, 8) : [];
+  let pick = -1;
+  const sh = openSheet(`<div class="stack"><h2>Post</h2>
+    <textarea class="input" id="tp-t" rows="4" maxlength="280" placeholder="Ask your friends or share something"></textarea>
+    ${sets.length ? `<div class="sgh">Attach a set from ${esc(relDay(last.date))}</div><div class="chips wrap">${sets.map((x, i) => `<button class="chip" data-tp="${i}">${esc(x[0])} · ${esc(x[1])}</button>`).join('')}</div>` : ''}
+    <button class="btn block primary" id="tp-ok">Post</button><p class="cap m0">Friends see it for 24 hours.</p></div>`, { label: 'Post', mount: b => {
+    b.onclick = ev => { const c = ev.target.closest('[data-tp]'); if (!c) return; pick = pick === +c.dataset.tp ? -1 : +c.dataset.tp; b.querySelectorAll('[data-tp]').forEach(x => x.classList.toggle('on', +x.dataset.tp === pick)); };
+    const ok = b.querySelector('#tp-ok'); ok.onclick = async () => {
+      const t = b.querySelector('#tp-t').value.trim().slice(0, 280); if (!t) return toast('Write something first.');
+      ok.disabled = true;
+      try { await gymRpc('jobdone_post', { p_kind: 'text', p_body: { th: theme(), c: t, ...(pick >= 0 ? { s: sets[pick] } : {}) }, p_photo: null }); closeSheet(sh); toast('Posted'); FEED = null; rerender(); }
+      catch (e) { ok.disabled = false; postErr(e); } }; } });
 }
 // Once a workout, after a random 3rd to 8th working set, ask for a snap. Skipped in practice runs and when you have no friends.
 // 26 Nov (Job didn't get one): the friends list is dropped every 2 min and only reloads on the Friends screens, so mid-workout
@@ -7134,7 +7153,7 @@ const ACT = {
   frRefresh: () => frRefresh(),
   frTab: el => { UI.frTab = el.dataset.k; UI.rxOpen = null; rerender(); }, frAddSheet: () => frAddSheet(), frSettings: () => frSettings(), blockedList: () => blockedList(),
   postRxOpen: el => { UI.rxOpen = UI.rxOpen === +el.dataset.k ? null : +el.dataset.k; rerender(); }, postComments: el => postComments(el.dataset.k),
-  snap: () => snapStart(), nudge: el => nudge(el.dataset.k), postReact: el => postReact(el.dataset.k, el.dataset.v), postMenu: el => postMenu(el.dataset.k), postShare: el => postShare(el.dataset.k),
+  snap: () => snapStart(), textPost: () => textPostStart(), nudge: el => nudge(el.dataset.k), postReact: el => postReact(el.dataset.k, el.dataset.v), postMenu: el => postMenu(el.dataset.k), postShare: el => postShare(el.dataset.k),
   restDay: () => { S.profile.restDay = S.profile.restDay === today() ? null : today(); persist('jd/meta'); statSync(); rerender(); },
   soShare: () => { S.profile.so = { ...SO(), off: !SO().off }; persist('jd/meta'); statSync(); rerender(); },
   soAutoSp: el => { const k = el.dataset.k, cur = SO().noAutoSp || []; S.profile.so = { ...SO(), noAutoSp: cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k] }; persist('jd/meta'); },
