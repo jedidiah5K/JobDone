@@ -1755,7 +1755,7 @@ async function inboxPoll() {
   if (f.status === 'fulfilled') { const rows = f.value || [];
     if (full) { FRIENDS = rows; FR_FULL_AT = Date.now(); }
     else { const by = new Map((FRIENDS || []).map(x => [x.id, x])); if (rows.length !== by.size || rows.some(x => !by.has(x.id))) FR_FULL_AT = 0; // someone added or removed: full reload next
-      FRIENDS = rows.filter(x => by.has(x.id)).map(x => ({ ...by.get(x.id), ...x })); } }
+      FRIENDS = rows.filter(x => by.has(x.id)).map(x => ({ ...by.get(x.id), ...x })); } partyFresh(); }
   if (r.status === 'fulfilled') REQS = r.value || [];
   if (partyIds().length && Date.now() - STAT_AT > 5 * 6e4) statSync(); // still here: keeps the party alive through a long break
   const now = [];
@@ -1774,7 +1774,7 @@ async function inboxPoll() {
 const inboxStart = () => { if (!INBOX_ON && HOSTED && USER) { INBOX_ON = true; inboxPoll(); rtMe(); setTimeout(recoveryCheck, 4000); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && INBOX_ON) inboxPoll(); });
 async function reqsLoad() { REQS = undefined; try { REQS = await gymRpc('jobdone_friend_requests') || []; } catch (e) { REQS = []; } rerender(); }
-async function friendsLoad(quiet) { reqsLoad(); try { FRIENDS = await gymRpc('jobdone_friends_list') || []; FR_FULL_AT = Date.now(); } catch (e) { FRIENDS = []; if (!quiet) toast('Couldn’t load your friends. Check your connection.'); } rerender(); }
+async function friendsLoad(quiet) { reqsLoad(); try { FRIENDS = await gymRpc('jobdone_friends_list') || []; FR_FULL_AT = Date.now(); partyFresh(); } catch (e) { FRIENDS = []; if (!quiet) toast('Couldn’t load your friends. Check your connection.'); } rerender(); }
 // ---------- Friends today (Job, 6 Nov) ----------
 // Each friend's status for today (at the gym, trained, rest day, nothing yet), Done Stamps and snaps that last 24 hours,
 // three reactions, a once-a-day nudge, and weekly streaks you keep with each friend: weeks in a row you both hit your own number.
@@ -1791,7 +1791,13 @@ function myStat() {
   let k = 0, x = (per[m] || 0) >= goal ? m : addDays(m, -7); // this week counts once it's hit
   while ((per[x] || 0) >= goal || rw.has(x)) { if ((per[x] || 0) >= goal) k++; x = addDays(x, -7); }
   const s = { d: T, w: m, tr: ws.filter(w => w.date === T).map(w => String(w.splitName || 'Workout').slice(0, 30)).slice(0, 3), rest: S.profile.restDay === T ? 1 : 0, wd: per[m] || 0, wg: goal, k, o: -new Date().getTimezoneOffset() };
-  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+  if (SO().nn) s.nn = true; const jw = myJointStat(ws); if (jw) s.jw = jw; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+}
+// Your latest workout with friends, finished in the last 18 hours (Job, 8 Dec): partners read it to replace the number
+// they saved when they tapped Finish, which was frozen at whatever you'd lifted by then.
+function myJointStat(ws) {
+  const w = ws.filter(x => x.party && x.party.length && x.end && Date.now() - x.end < 18 * 36e5).sort((a, b) => b.end - a.end)[0]; if (!w) return null;
+  return { at: w.end, v: Math.round(wVol(w)), n: w.ex.reduce((a, e) => a + e.sets.filter(x => x.t !== 'warm').length, 0), p: w.party.map(m => m.id).slice(0, 5) };
 }
 let STAT_SENT = '';
 function statSync() {
@@ -1945,7 +1951,7 @@ let FR_BUSY = false;
 async function frRefresh() {
   if (FR_BUSY || !HOSTED) return; FR_BUSY = true; rerender();
   const [f, r, p] = await Promise.allSettled([gymRpc('jobdone_friends_list'), gymRpc('jobdone_friend_requests'), gymRpc('jobdone_feed')]);
-  if (f.status === 'fulfilled') FRIENDS = f.value || []; if (r.status === 'fulfilled') REQS = r.value || []; if (p.status === 'fulfilled') { FEED = p.value || []; spotSeen(FEED); }
+  if (f.status === 'fulfilled') { FRIENDS = f.value || []; partyFresh(); } if (r.status === 'fulfilled') REQS = r.value || []; if (p.status === 'fulfilled') { FEED = p.value || []; spotSeen(FEED); }
   FR_BUSY = false; rerender();
   toast([f, r, p].some(x => x.status === 'rejected') ? 'Couldn’t refresh everything. Check your connection.' : 'Up to date');
 }
@@ -2288,7 +2294,7 @@ function stampBody(id, o = {}) {
   const body = { w: String(id).slice(0, 40), th: theme(), sp: String(d.w.splitName || 'Workout').slice(0, 30), v: dvol(d.vol) + ' ' + U(), t: d.dur ? (m => m >= 60 ? Math.floor(m / 60) + ':' + pad2(m % 60) : fmtDur(d.dur))(Math.floor(d.dur / 6e4)) : '', l: plural(d.w.ex.length, 'lift'), pr: d.prs.length, h: String(d.heavy || '').slice(0, 90) };
   if (o.c) body.c = String(o.c).slice(0, 80);
   const noW = !!SO().noW; if (noW) { delete body.v; delete body.h; } // Show my weights off: just the workout
-  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), dvol(r.v) + ' ' + U()]); body.tv = dvol(tm.tot) + ' ' + U(); } // party post (Job, 21 Nov)
+  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), dvol(r.v) + ' ' + U()]); body.tv = dvol(tm.tot) + ' ' + U(); body.h = String(heavyLine(tm.tot) || '').slice(0, 90); } // the line counts the whole team, like the card // party post (Job, 21 Nov)
   if (o.ex) body.ex = d.w.ex.slice(0, 10).map(e => { const t = topSet(e.sets); return [String(e.name).slice(0, 32), t && !noW ? setStr(t) : '']; });
   return body;
 }
@@ -4669,7 +4675,9 @@ function saveWorkout() {
   const d = summaryData(); if (!d.sets) return;
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
-  if (A.gym) w.gym = A.gym; if (A.party && A.party.length) { w.party = A.party.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
+  if (A.gym) w.gym = A.gym; if (A.party && A.party.length) { w.party = A.party.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), jw = f && f.stat && f.stat.jw; // a partner who finished first has no live card, only their final one (Job, 8 Dec)
+      const fin = jw && Array.isArray(jw.p) && USER && jw.p.includes(USER.id) && Math.abs(Date.now() - +jw.at) < 4 * 36e5;
+      return { id: m.id, n: m.n, ...(fin ? { v: +jw.v || 0, s: +jw.n || 0 } : l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
   S.workouts[w.id] = w;
   if (A.practice) { PRACTICE_W = w.id; A = null; REST = null; invalidate(); NAV.tab = 'today'; NAV.stack = []; render(); return showRecap(w.id); }
   const sp = A.splitId && splitById(A.splitId);
@@ -4704,6 +4712,34 @@ function teamRows(w, vol) {
   const P = ((w && w.party) || []).filter(p => +p.v > 0); if (!P.length) return null;
   const rows = [{ n: 'You', v: vol }, ...P.map(p => ({ n: String(p.n || 'Friend').split(' ')[0], v: +p.v }))].sort((a, b) => b.v - a.v);
   return { rows, tot: rows.reduce((a, r) => a + r.v, 0) };
+}
+// Squad numbers keep up after you finish (Job, 8 Dec): when a partner is still lifting, or finishes after you, their
+// friend card carries their live or final kg. Save it into your workout, and update your feed post in place so its
+// reactions and comments stay. Runs whenever the friends list loads.
+let PF_BUSY = false;
+function partyFresh() {
+  if (PF_BUSY || !S || !USER || !Array.isArray(FRIENDS) || !FRIENDS.length) return;
+  const changed = [];
+  for (const w of Object.values(S.workouts || {})) {
+    if (!w || !w.party || !w.party.length || !w.end || Date.now() - w.end > 24 * 36e5) continue;
+    let ch = false;
+    for (const m of w.party) {
+      const f = FRIENDS.find(x => x.id === m.id), st = f && f.stat; if (!st) continue;
+      const jw = st.jw, l = liveOf(f);
+      let v = null, n = null;
+      if (jw && Array.isArray(jw.p) && jw.p.includes(USER.id) && Math.abs(+jw.at - w.end) < 4 * 36e5) { v = +jw.v; n = +jw.n; } // their final number
+      else if (l && lvParty(l).includes(USER.id) && +l.v > (+m.v || 0)) { v = +l.v; n = +l.n; } // still lifting
+      if (v != null && v >= 0 && v !== +m.v) { m.v = v; if (n >= 0) m.s = n; ch = true; }
+    }
+    if (ch) changed.push(w);
+  }
+  if (!changed.length) return;
+  invalidate(); persist(...new Set(changed.map(w => monthPath(w.date)))); if (ready) rerender();
+  PF_BUSY = true;
+  (async () => { for (const w of changed) { if (!soOn() || SO().noW) break; const tm = teamRows(w, wVol(w)); if (!tm) continue;
+    const body = stampBody(w.id); if (!body || !body.pt) continue;
+    for (const pid of await stampOld(w.id)) { try { await gymRpc('jobdone_post_team', { p_id: pid, p_pt: body.pt, p_tv: body.tv, p_h: body.h || '' }); FEED = null; } catch (e) {} } }
+  })().finally(() => { PF_BUSY = false; if (ready) rerender(); });
 }
 function recapData(id) {
   const w = S.workouts[id], I2 = ix(), ws = I2.ws.filter(x => !x.skipped);
@@ -4937,7 +4973,7 @@ async function drawShare(d, o = shareOpts(d)) {
   const line = d.line || RC_LINE[d.w.id] || doneLine(d.w);
   // the theme's 'That's like…' comparison from the recap goes on every card (Job, 20 Oct)
   const team = o.team ? teamRows(d.w, d.vol) : null;
-  const heavy = team ? heavyLine(team.tot).replace(/\.\s*$/, ', as a team.') : d.heavy || heavyLine(d.vol);
+  const heavy = team ? heavyLine(team.tot) : d.heavy || heavyLine(d.vol); // no ", as a team." (8 Dec): it wrapped to two lines on Boulder and Summit; "kg as a team" already says it
   // with no lifts on the card (Job, 22 Oct): muscles worked and the week's streak fill the space, no weights or exercise names
   const wkN = ix().ws.filter(x => !x.skipped && mondayOf(x.date) === mondayOf(d.w.date)).length, wkT = Math.max(wkN, S.profile.weeklyTarget || 4);
   // fill: 'both' (muscles + week), 'mus', 'week', or 'shrink' (nothing added, the layout closes the gap)
