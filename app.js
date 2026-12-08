@@ -1783,13 +1783,15 @@ const autoOn = w => !!SO().autoPost && !(w && (SO().noAutoSp || []).includes(w.s
 const soOn = () => HOSTED && SB && USER && !DEMO && !!(S.profile.id || {}).on && !SO().off;
 // Posting turns the friend card on by itself; only the Share my training switch can stop it.
 const soReady = () => { if (!soOn() && HOSTED && SB && USER && !DEMO && !SO().off) idTurnOn(); return soOn(); };
+// The card must stay under the database's 2 KB cap (about 1.45 bytes stored per character). At 880 characters a
+// friend joining a 9-lift Anterior got only the first 2 lifts (Job, 8 Dec); 1300 fits 10 lifts and a full party.
 function myStat() {
   const T = today(), ws = ix().ws.filter(w => !w.skipped), m = mondayOf(T), goal = S.profile.weeklyTarget || 3;
   const per = {}; ws.forEach(w => { const k = mondayOf(w.date); per[k] = (per[k] || 0) + 1; }); const rw = new Set(S.profile.restWeeks || []);
   let k = 0, x = (per[m] || 0) >= goal ? m : addDays(m, -7); // this week counts once it's hit
   while ((per[x] || 0) >= goal || rw.has(x)) { if ((per[x] || 0) >= goal) k++; x = addDays(x, -7); }
   const s = { d: T, w: m, tr: ws.filter(w => w.date === T).map(w => String(w.splitName || 'Workout').slice(0, 30)).slice(0, 3), rest: S.profile.restDay === T ? 1 : 0, wd: per[m] || 0, wg: goal, k, o: -new Date().getTimezoneOffset() };
-  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 880) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
 }
 let STAT_SENT = '';
 function statSync() {
