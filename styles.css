@@ -2598,3 +2598,6 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 /* finish page: the name on the left tape, like the share card (Job, 8 Dec) */
 .fin-boulder .fin-tag > .fin-tape-r.tl { top: -20px; width: 104px; height: 26px; left: -14px; right: auto; transform: rotate(-17deg); }
 .fin-boulder .fin-tag > .tape.fin-tr { position: absolute; z-index: 3; top: -20px; width: 104px; height: 26px; right: -14px; left: auto; transform: rotate(17deg); }
+/* Me: phone-only log, make an account (8 Dec) */
+.gs-card { display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; color: inherit; font: inherit; }
+.gs-card .grow { display: flex; flex-direction: column; gap: 2px; }

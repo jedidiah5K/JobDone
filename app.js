@@ -1052,7 +1052,7 @@ const gymTitle = m => m ? (m.independent ? m.brand : m.brand + ' · ' + m.branch
 const gymMsg = e => { const m = (e && e.message) || ''; return !m || /fetch|network|load failed|jwt|pgrst|syntax|violates|function|permission|column|relation|typeerror/i.test(m) ? 'That didn’t work. Check your connection and try again.' : m; };
 const gymErr = e => toast(esc(gymMsg(e)));
 // 15 s cap: iOS can freeze a request when the app goes to the background, and a stalled call left skeletons up forever (v185).
-async function gymRpc(fn, args) { let tm; const { data, error } = await Promise.race([SB.rpc(fn, args || {}), new Promise(ok => { tm = setTimeout(() => ok({ error: { message: 'Timed out' } }), 15000); })]).finally(() => clearTimeout(tm));
+async function gymRpc(fn, args) { if (isGuest()) throw new Error('No account'); let tm; const { data, error } = await Promise.race([SB.rpc(fn, args || {}), new Promise(ok => { tm = setTimeout(() => ok({ error: { message: 'Timed out' } }), 15000); })]).finally(() => clearTimeout(tm));
   if (error && error.message === 'Suspended') { toast('Your account can’t post or comment for now.', 4000); TOAST_HOLD = Date.now() + 4000; }
   if (error) throw new Error(error.message); return data; }
 let gymBusy = null;
@@ -1346,9 +1346,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v241';
+const NEWS_ID = '2026-12-v242';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Start without an account', 'New people can try Job’s Done before making an account. Their log stays on the phone, and a free account later backs it up and moves everything over. The intro also asks about your goal and the reason behind it.'],
   ['Smoother parties', 'Training together is steadier. Turns match on both phones, long exercise names come through in full, a friend who finishes shows as finished, and a party ends with that workout instead of following you into the next one.'],
   ['Cleaner share cards', 'Boulder cards sit straight with matching tape, less chalk and numbers that line up. On Summit, the team rows no longer bump into the stats above them.'],
   ['Posts', 'Ask your friends something or share a thought from the top of Friends. You can attach one of your latest sets, so a question like “is this a PR?” comes with the numbers.'],
@@ -1961,6 +1962,7 @@ async function frRefresh() {
   addEventListener('touchend', () => { const ind = document.getElementById('fr-pull'); if (ind) { ind.style.opacity = ''; ind.style.transform = ''; ind.style.visibility = ''; } if (y0 != null && pulled > 70) frRefresh(); y0 = null; pulled = 0; }, { passive: true });
 }
 function viewFriends() {
+  if (isGuest()) return `<div class="stack"><div class="top"><div><h1>Friends</h1></div></div><div class="card stack"><h2 class="m0">Train with friends</h2><p class="m0 sec">Add friends with a code, see each other’s workouts, post, and train together live. It needs a free account, which also backs up your log.</p><button class="btn primary block" data-a="guestSave">Make a free account</button></div></div>`;
   if (FRIENDS === null) { FRIENDS = undefined; friendsLoad(); }
   if (FEED === null && HOSTED) feedLoad();
   statSync();
@@ -3338,7 +3340,7 @@ function meParts() {
     ${slink('New recovery code', 'recoveryNew')}
     ${slink(`Two-step sign-in${MFA_ON ? ' · On' : ''}`, 'mfa')}
     ${slink(DEMO ? 'Leave the demo' : 'Sign out', 'signOut', 'acc')}
-  </div></section>` : ''}
+  </div></section>` : isGuest() ? `<section><div class="sgh">Account</div><div class="sgrp">${slink('Make a free account', 'guestSave')}</div></section>` : ''}
   <section><div class="sgh">Your data</div><div class="sgrp">
     <label class="xr" for="csv-file"><span class="grow">Import workouts from CSV</span>${I.right}</label><input type="file" id="csv-file" accept=".csv,text/csv" data-in="csvFile" hidden>
     <label class="xr" for="bk-file"><span class="grow">Restore from a backup</span>${I.right}</label><input type="file" id="bk-file" accept=".json,application/json" data-in="bkFile" hidden>
@@ -3368,9 +3370,10 @@ function meParts() {
 }
 function viewMe() {
   const p = S.profile, lw = latestWeight();
-  const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
+  const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
   return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(p.name)}</h1></div></div>
-  ${HOSTED || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
+  ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
+  ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
   ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
   <section><div class="sgh">Settings</div><div class="sgrp">
     ${ME_GROUPS.filter(([k]) => k !== 'steps' || true).map(([k, t, d]) => `<button class="xr me-xr" data-a="meGroup" data-k="${k}"><i class="me-ic">${IC['me_' + k] || ''}</i><span class="grow">${t}<span class="s">${sub[k] || d}</span></span>${I.right}</button>`).join('')}
@@ -6498,15 +6501,62 @@ TEMPLATES.pplul.s = [...TEMPLATES.ppl.s, ...TEMPLATES.ul.s];
 // First sign-in for new people: a short, required intro (Job, 15 Oct). Home Screen first, then what Job’s Done does,
 // then the few things it needs: you, your goal, your experience, a look, a plan.
 let OB = null;
-const OB_NAMES = { hook: 'Start', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'About you', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
+const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'About you', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
 // Nov 2026 (Job): open with the problem, ask, build the plan, and ask for the account last. Signed-in people (tester, an account with no data yet) skip the account step.
 const obNeedAccount = () => HOSTED && !USER && !DEMO;
-const obSteps = () => ['hook', 'you', 'days', 'exp', 'where', 'block', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
+const obSteps = () => ['hook', 'gender', 'you', 'goal', 'why', 'days', 'exp', 'where', 'block', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
 let OB_STEPS = []; // set by renderWelcomePublic; moving from another app is part of the plan step
 const OB_BLOCK = { next: ['Not knowing what to do next', 'Every set shows the weight and reps to beat', 'Targets on every set'], progress: ['Not seeing progress', 'PRs and charts show each lift going up', 'PRs and charts for every lift'], habit: ['Showing up every week', 'A weekly goal, streaks and friends who see you train', 'A weekly goal and streaks'], start: ['Not sure where to start', 'A plan built for your days and experience', 'A plan you can start today'] };
 // The answers live on this phone until the account exists, so closing Safari halfway doesn't lose them.
 const obSave = () => { try { if (obNeedAccount() && OB) { const { importFile, ...o } = OB; localStorage.setItem('jd-ob', JSON.stringify(o)); } } catch (e) {} };
 const obLoad = () => { try { return obNeedAccount() ? JSON.parse(localStorage.getItem('jd-ob')) : null; } catch (e) { return null; } };
+// No account yet (Job, 8 Dec): "Not now" on the last intro step keeps the log on this phone only. Friends, posts and
+// backups need an account; making one later moves everything into it (guestMove). Signing in to an existing account
+// opens that account and leaves the phone-only log alone (it comes back after signing out).
+const GUEST_KEY = 'jobdone.v1:guest';
+const isGuest = () => { try { return HOSTED && !USER && !DEMO && localStorage.getItem('jd-guest') === '1'; } catch (e) { return false; } };
+function guestStart() {
+  LS_KEY = GUEST_KEY; mode = 'local'; DB = null; const c = lsLoad(); if (!c || !c.S) return false;
+  S = c.S; A = c.A || null; REST = restLoad(); renameLifts(S, A); UI = c.UI || UI; ready = true; $('#app').innerHTML = ''; render(); maybePrompt(); return true;
+}
+function guestMove() { // called with LS_KEY already set to the new account
+  try {
+    if (localStorage.getItem('jd-guest-move') !== '1') return; const raw = localStorage.getItem(GUEST_KEY), o = raw && JSON.parse(raw);
+    if (o && o.S && !localStorage.getItem(LS_KEY)) {
+      localStorage.setItem(LS_KEY, raw); const a = localStorage.getItem(GUEST_KEY + ':a'); if (a) localStorage.setItem(LS_KEY + ':a', a);
+      localStorage.setItem(LS_KEY + ':pending', JSON.stringify(['jd/meta', 'jd/weights', 'jd/steps', 'jd/active', ...new Set(Object.values(o.S.workouts || {}).map(w => monthPath(w.date)))]));
+    }
+    for (const k of [GUEST_KEY, GUEST_KEY + ':a', GUEST_KEY + ':pending', 'jd-guest', 'jd-guest-move']) localStorage.removeItem(k);
+  } catch (e) {}
+}
+function guestSave() {
+  const t0 = Date.now();
+  openSheet(`<div class="stack"><div class="eyebrow">Free account</div><h2 class="m0">Back up your log</h2>
+    <p class="m0 f15 sec">Right now everything is saved on this phone only. With an account it’s backed up every day, opens on any phone, and you can add friends and train together.</p>
+    <div class="field"><label for="gs-em">Email</label><input class="input" id="gs-em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>
+    <div class="field"><label for="gs-pw">Password</label><input class="input" id="gs-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters"></div>
+    <label class="g2 row cap si-age"><input type="checkbox" id="gs-age" class="cbox"><span>I’m 13 or older and I agree to the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener">Terms</a></span></label>
+    <input id="gs-web" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+    <button class="btn primary block" id="gs-go">Create account</button>
+    <div class="c-neg cap" id="gs-msg" role="alert" style="min-height:18px"></div>
+    <button class="self-c link" id="gs-in">I already have an account</button></div>`, { label: 'Back up your log', mount: (b, sh) => {
+    const go = b.querySelector('#gs-go'), msg = t => { b.querySelector('#gs-msg').textContent = t; };
+    b.querySelector('#gs-in').onclick = () => { closeSheet(sh); lsSave(); renderSignIn('start'); };
+    go.onclick = async () => {
+      if (go.disabled) return;
+      const em = b.querySelector('#gs-em').value.trim(), pw = b.querySelector('#gs-pw').value;
+      if (!/^\S+@\S+\.\S+$/.test(em)) return msg('Enter your email address.'); if (pw.length < 8) return msg('Use a password of at least 8 characters.');
+      if (!b.querySelector('#gs-age').checked) return msg('Please confirm you’re 13 or older and agree to the Privacy Policy and Terms.');
+      go.disabled = true; go.textContent = 'Creating…'; lsSave();
+      const er = await signUp(em, pw, S.profile.name || '', b.querySelector('#gs-web').value, Date.now() - t0);
+      if (er) { go.disabled = false; go.textContent = 'Create account'; return msg(er); }
+      try { localStorage.setItem('jd-guest-move', '1'); } catch (e) {}
+      const { error } = await SB.auth.signInWithPassword({ email: em, password: pw });
+      if (error) { try { localStorage.removeItem('jd-guest-move'); } catch (e) {} go.disabled = false; go.textContent = 'Create account'; return msg('Account made, but signing in failed. Try I already have an account.'); }
+      closeSheet(sh); toast('Your log is backed up now.');
+    };
+  } });
+}
 // Creates an account with the signup function (no confirmation email). Returns an error message, or '' when it worked.
 // Recovery code (v199, Job 15 Nov): no reset emails can be sent, so each account has a one-time code to save.
 function openRecover(email, done) {
@@ -6572,6 +6622,8 @@ async function signUp(email, password, name, website, ms) {
     return r.ok ? '' : j.error || 'Couldn’t create the account. Try again.';
   } catch (e) { return 'No connection. Check your connection and try again.'; }
 }
+const OB_GENDER = [['m', 'Male'], ['f', 'Female'], ['x', 'Other'], ['n', 'Prefer not to say']];
+const OB_WHY = { conf: ['Feel more confident', 'In the gym and outside it'], health: ['Health and energy', 'Feel better day to day'], mirror: ['Like what I see', 'Look the way I want to'], sport: ['Do better at a sport', 'Stronger, faster, fewer injuries'], head: ['Clear my head', 'An hour that’s just for me'], prove: ['Prove it to myself', 'Stick with something and see it pay off'] };
 const OB_GOALS = { muscle: ['Build muscle', 'More size, rep ranges in the middle'], strength: ['Get stronger', 'Heavier lifts, fewer reps'], lean: ['Get leaner', 'Keep your strength while your weight drops'], fit: ['Stay fit', 'Train regularly and feel good'] };
 const OB_EXP = { new: ['New to lifting', 'Less than 6 months', 8, 12], some: ['Some experience', '6 months to 2 years', 6, 10], pro: ['Experienced', 'More than 2 years', 5, 8] };
 const OB_DAYS = [[1, 'Once a week', 'A full-body session to keep things ticking'], [2, '2 days a week', 'Full body, twice'], [3, '3 days a week', 'The classic starting point'], [4, '4 days a week', 'Upper and lower, twice each'], [5, '5 days a week', 'Room for a split per muscle group'], [6, '6 days a week', 'Push, pull and legs, twice'], [7, 'Every day', 'Make sure some days are light']];
@@ -6624,7 +6676,12 @@ function obBody(k) {
     <div class="grid2"><div class="field"><label for="ob-w">Weight today (${OB.unit})</label><input class="input num" id="ob-w" inputmode="decimal" value="${esc(OB.w)}" placeholder="Optional"></div>
     <div class="field"><label for="ob-gw">Goal weight (${OB.unit})</label><input class="input num" id="ob-gw" inputmode="decimal" value="${esc(OB.gw)}" placeholder="Optional"></div></div>
     <div class="field"><label for="ob-h">Height (cm)</label><input class="input num" id="ob-h" inputmode="decimal" value="${esc(OB.h)}" placeholder="Optional"></div>`;
-  if (k === 'goal') return `<h1 class="ob-t">What’s your goal?</h1><p class="sec ob-s">It sets your rep ranges and the plan we suggest.</p>
+  if (k === 'gender') return `<h1 class="ob-t">First, what’s your gender?</h1><p class="sec ob-s">Only you can see this.</p>
+    <div class="tmpl">${OB_GENDER.map(([g, n]) => `<button data-gender="${g}" class="${OB.gender === g ? 'on' : ''}"><b>${n}</b></button>`).join('')}</div>`;
+  if (k === 'why') { const g = (OB_GOALS[OB.goal] || OB_GOALS.muscle)[0].toLowerCase();
+    return `<h1 class="ob-t">Why do you want to ${esc(g)}?</h1><p class="sec ob-s">The real reason helps on the days you don’t feel like going.</p>
+    <div class="tmpl">${Object.entries(OB_WHY).map(([w, [n, d]]) => `<button data-why="${w}" class="${OB.why === w ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`; }
+  if (k === 'goal') return `<h1 class="ob-t">What’s your main goal?</h1><p class="sec ob-s">It sets your rep ranges and the plan we suggest.</p>
     <div class="tmpl">${Object.entries(OB_GOALS).map(([g, [n, d]]) => `<button data-goal="${g}" class="${OB.goal === g ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
   if (k === 'days') return `<h1 class="ob-t">How often do you plan to train?</h1><p class="sec ob-s">Be realistic. This sets your weekly goal and the plan we suggest. You can change it any time.</p>
     <div class="tmpl">${OB_DAYS.map(([n, t, d]) => `<button data-days="${n}" class="${OB.days === n ? 'on' : ''}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`;
@@ -6669,7 +6726,7 @@ function obBody(k) {
 function obBuilding() {
   const body = $('#app .ob-body'), nx = $('#ob-next'); if (!body || !nx) return;
   const [, , lo, hi] = OB_EXP[OB.exp] || OB_EXP.some, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lines = [OB_DAYS[(OB.days || 3) - 1][1], OB_EXP[OB.exp][0] + ' · ' + lo + '–' + hi + ' reps', 'Picking lifts for ' + obPlanDef(OB.plan || obPlan()).n, ...(OB_BLOCK[OB.block] ? [OB_BLOCK[OB.block][2]] : [])];
+  const lines = [...(OB_GOALS[OB.goal] ? [OB_GOALS[OB.goal][0] + (OB_WHY[OB.why] ? ' · ' + OB_WHY[OB.why][0].toLowerCase() : '')] : []), OB_DAYS[(OB.days || 3) - 1][1], OB_EXP[OB.exp][0] + ' · ' + lo + '–' + hi + ' reps', 'Picking lifts for ' + obPlanDef(OB.plan || obPlan()).n, ...(OB_BLOCK[OB.block] ? [OB_BLOCK[OB.block][2]] : [])];
   body.innerHTML = `<div class="ob-eb">Step ${OB.step + 1} of ${OB_STEPS.length} · ${OB_NAMES.plan}</div><h1 class="ob-t">Building your plan</h1>
     <ul class="ob-build">${lines.map((l, i) => `<li style="--i:${i}">${esc(l)}</li>`).join('')}</ul>`;
   nx.disabled = true;
@@ -6691,13 +6748,13 @@ async function obAccount(err) {
 }
 function renderWelcomePublic() {
   OB_STEPS = obSteps();
-  if (!OB) OB = obLoad() || { step: 0, name: firstName() === 'there' ? '' : firstName(), unit: 'kg', w: '', gw: '', h: '', goal: 'muscle', days: null, exp: 'some', block: null, t0: Date.now(), theme: theme(), plan: null, prefs: { sound: true, music: true, push: !!(HOSTED && pushReady()), autoRest: true, wake: true, weigh: true, confetti: true, rest: 120, bar: 1, steps: 10000, targets: true } };
+  if (!OB) OB = obLoad() || { step: 0, name: firstName() === 'there' ? '' : firstName(), unit: 'kg', w: '', gw: '', h: '', goal: null, gender: null, why: null, days: null, exp: 'some', block: null, t0: Date.now(), theme: theme(), plan: null, prefs: { sound: true, music: true, push: !!(HOSTED && pushReady()), autoRest: true, wake: true, weigh: true, confetti: true, rest: 120, bar: 1, steps: 10000, targets: true } };
   OB.step = Math.min(OB.step, OB_STEPS.length - 1); obSave();
   const k = OB_STEPS[OB.step], last = OB.step === OB_STEPS.length - 1;
   if (k === 'theme') { document.documentElement.classList.remove('ob-on'); applyTheme(OB.theme); } else { document.documentElement.classList.add('ob-on'); document.documentElement.dataset.theme = 'mono'; delete document.documentElement.dataset.tod; }
   const next = k === 'hook' ? 'Build my plan' : k === 'tour' ? 'Next' : k === 'account' ? 'Save my plan' : last ? 'Start training' : 'Continue';
   // The second button keeps its space on every step so the main one never moves (Continue in the same spot).
-  const alt = k === 'hook' && obNeedAccount() ? '<button class="self-c link" id="ob-have">I already have an account</button>' : '<button class="self-c link" tabindex="-1" aria-hidden="true" style="visibility:hidden">I already have an account</button>';
+  const alt = k === 'hook' && obNeedAccount() ? '<button class="self-c link" id="ob-have">I already have an account</button>' : k === 'account' ? '<button class="self-c link" id="ob-skip">Not now, keep it on this phone</button>' : '<button class="self-c link" tabindex="-1" aria-hidden="true" style="visibility:hidden">I already have an account</button>';
   $('#app').innerHTML = `<main id="screen" class="ob"><div class="ob-top"><button class="back ${OB.step ? '' : 'hide'}" id="ob-back" aria-label="Back">${I.left}</button><div class="ob-prog"><i style="width:${(OB.step + 1) / OB_STEPS.length * 100}%"></i></div></div>
     <div class="ob-body stack${OB.dir ? (OB.dir > 0 ? ' ob-in' : ' ob-in-back') : ''}" data-k="${k}"><div class="ob-eb">Step ${OB.step + 1} of ${OB_STEPS.length} · ${OB_NAMES[k]}</div>${obBody(k)}</div>
     <div class="ob-foot"><div class="ob-err cap" id="ob-err"></div><button class="mh52 f17 btn primary block" id="ob-next">${next}</button>${alt}</div></main>`;
@@ -6709,13 +6766,17 @@ function renderWelcomePublic() {
   q('#ob-back').onclick = () => go(-1);
   qa('#app input').forEach(i => i.addEventListener('input', () => { const e = q('#ob-err'); if (e) e.textContent = ''; }));
   const hv = q('#ob-have'); if (hv) hv.onclick = () => renderSignIn('start');
-  qa('[data-block]').forEach(b => b.onclick = () => { OB.block = b.dataset.block; renderWelcomePublic(); });
+  const sk = q('#ob-skip'); if (sk) sk.onclick = () => { try { localStorage.setItem('jd-guest', '1'); } catch (e) {} LS_KEY = GUEST_KEY; mode = 'local'; DB = null; ready = true; obFinish(); };
+  const pickGo = () => { qa('.tmpl button').forEach(x => x.disabled = true); setTimeout(() => { if (OB_STEPS[OB.step] === k) go(1); }, 220); }; // one-tap questions move on by themselves
+  qa('[data-block]').forEach(b => b.onclick = () => { OB.block = b.dataset.block; renderWelcomePublic(); pickGo(); });
+  qa('[data-gender]').forEach(b => b.onclick = () => { OB.gender = b.dataset.gender; renderWelcomePublic(); pickGo(); });
+  qa('[data-why]').forEach(b => b.onclick = () => { OB.why = b.dataset.why; renderWelcomePublic(); pickGo(); });
   qa('[data-try]').forEach(b => b.onclick = () => { OB.tried = (OB.tried || 0) + 1; try { SOUNDS.rest(); } catch (e) {} buzz(20); renderWelcomePublic(); });
   const ey = q('#ob-eye'); if (ey) ey.onclick = () => { const pw = q('#ob-pw'), show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; ey.textContent = show ? 'Hide' : 'Show'; ey.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
   qa('[data-unit]').forEach(b => b.onclick = () => { keep(); OB.unit = b.dataset.unit; renderWelcomePublic(); });
-  qa('[data-goal]').forEach(b => b.onclick = () => { OB.goal = b.dataset.goal; if (OB.goal === 'strength' && OB.exp !== 'new') OB.exp = 'pro'; renderWelcomePublic(); });
-  qa('[data-days]').forEach(b => b.onclick = () => { OB.days = +b.dataset.days; OB.plan = null; renderWelcomePublic(); });
-  qa('[data-exp]').forEach(b => b.onclick = () => { OB.exp = b.dataset.exp; OB.plan = null; renderWelcomePublic(); });
+  qa('[data-goal]').forEach(b => b.onclick = () => { OB.goal = b.dataset.goal; if (OB.goal === 'strength' && OB.exp !== 'new') OB.exp = 'pro'; renderWelcomePublic(); pickGo(); });
+  qa('[data-days]').forEach(b => b.onclick = () => { OB.days = +b.dataset.days; OB.plan = null; renderWelcomePublic(); pickGo(); });
+  qa('[data-exp]').forEach(b => b.onclick = () => { OB.exp = b.dataset.exp; OB.plan = null; renderWelcomePublic(); pickGo(); });
   qa('[data-where]').forEach(b => b.onclick = () => { OB.where = b.dataset.where; OB.plan = null; renderWelcomePublic(); });
   qa('[data-th]').forEach(b => b.onclick = () => { OB.theme = b.dataset.th; const y = $('#screen') ? $('#screen').scrollTop : 0; renderWelcomePublic(); if ($('#screen')) $('#screen').scrollTop = y; });
   qa('[data-rr]').forEach(el => el.onchange = () => { OB.prefs[el.dataset.rr === '0' ? 'repLo' : 'repHi'] = +el.value || null; fixRR(OB.prefs, 'repLo', 'repHi'); renderWelcomePublic(); });
@@ -6735,6 +6796,9 @@ function renderWelcomePublic() {
     if (k === 'days' && !OB.days) return err('Pick how often you plan to train.');
     if (k === 'prefs' && OB.prefs.push && HOSTED && pushReady() && !(window.Notification && Notification.permission === 'granted')) { obPushAsk().then(ok => { if (!ok) OB.prefs.push = false; go(1); }); return; }
     if (k === 'block' && !OB.block) return err('Pick the one that fits best.');
+    if (k === 'gender' && !OB.gender) return err('Pick one. “Prefer not to say” is fine.');
+    if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
+    if (k === 'why' && !OB.why) return err('Pick the one closest to your reason.');
     if (k === 'account') return obAccount(err);
     if (k === 'you') { if (!OB.name) return err('Add your first name.'); const w = parseFloat(OB.w); if (OB.w && !(w > 20 && w < 700)) return err('That weight looks off. Fix it or leave it empty.'); }
     if (!last) return go(1);
@@ -6745,11 +6809,11 @@ const pf0 = o => o.prefs || {};
 function obFinish() {
   S = freshState(); S.imported = true; S.profile.legacy = 0;
   const p = S.profile, num = x => { const v = parseFloat(x); return isNaN(v) ? null : v; };
-  p.name = OB.name.slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
+  p.name = OB.name.slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
   const fresh = !!OB.ready; if (isStandalone() || fresh) p.a2hs = today(); p.block = OB.block || null;
   try { localStorage.removeItem('jd-ob'); } catch (e) {}
   if (fresh && pf0(OB).push && window.Notification && Notification.permission === 'granted') setTimeout(() => pushOn(), 1500);
-  if (fresh && HOSTED && !isStandalone()) setTimeout(() => openInstallGuide(true), 300); // plan is saved now, so opening from the icon and signing in loses nothing
+  if ((fresh || isGuest()) && HOSTED && !isStandalone()) setTimeout(() => openInstallGuide(true), 300); // plan is saved now, so opening from the icon and signing in loses nothing
   const pf = OB.prefs || {}; p.sound = pf.sound !== false; p.soundSilent = false; p.music2 = true; p.musicOk = true; p.restPush = !!pf.push; p.noAutoRest = pf.autoRest === false; p.noWake = pf.wake === false; p.noWeighPrompt = pf.weigh === false; p.noConfetti = pf.confetti === false; if (pf.rest) p.defaultRest = pf.rest; p.rest5 = true; if (pf.bar === 0) p.barW = 0; if (pf.steps) p.stepGoal = pf.steps; p.noTargets = pf.targets === false; if (pf.repLo && pf.repHi > pf.repLo) p.repRange = [pf.repLo, pf.repHi];
   const toKg2 = v => v == null ? null : Math.round((OB.unit === 'lb' ? v / LB : v) * 100) / 100;
   const w = toKg2(num(OB.w)), gw = toKg2(num(OB.gw)), h = num(OB.h);
@@ -7001,6 +7065,7 @@ const ACT = {
   theme: el => { S.profile.theme = el.dataset.k; applyTheme(el.dataset.k); persist('jd/meta'); rerender(); },
   export: el => doExport(el.dataset.k),
   reset: () => confirmSheet({ title: 'Erase everything?', body: 'Workouts, weights, steps and splits are deleted from your account and this device. Export first if you want a copy.', ok: 'Erase all data', danger: true, key: false, onOk: eraseAll }),
+  guestSave: () => guestSave(),
   signOut: () => DEMO ? (location.hash = '', location.reload()) : confirmSheet({ title: 'Sign out?', body: 'Your data stays in your account. Sign in again to see it.', ok: 'Sign out', onOk: async () => {
     // Never drop sets that haven't reached the account: try once more, and stay signed in if anything is left.
     pend().forEach(p => dirty.add(p)); await flushNow();
@@ -7508,9 +7573,11 @@ function renderSignIn(stage = 'start', email = '', msg = '') {
     <button class="btn primary block" id="si-go">${make ? 'Create account' : 'Sign in'}</button>
     <div class="row between"><button class="link" id="si-switch">${make ? 'I have an account' : 'Create account'}</button>${make ? '' : '<button class="link" id="si-forgot">Forgot password?</button>'}</div>
     <div class="c-neg cap" id="si-msg" role="alert" style="min-height:18px">${esc(msg)}</div>
+    ${isGuest() ? '<button class="self-c link" id="si-guest">Keep using it without an account</button>' : ''}
     <div class="tc cap legal"><a href="about.html" target="_blank" rel="noopener">About</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a></div>
   </div></main>`;
   const shownAt = Date.now();
+  { const gb = $('#si-guest'); if (gb) gb.onclick = () => guestStart(); }
   const m = (t, ok) => { const e = $('#si-msg'); e.textContent = t; e.style.color = ok ? 'var(--text2)' : 'var(--neg)'; };
   const emailOk = () => { const em = $('#si-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) { m('Enter your email address.'); return null; } return em; };
   // Typo in the email domain (gmial.com): one tap fixes it (5 Nov)
@@ -7667,14 +7734,14 @@ async function startHosted() {
     if (ev === 'SIGNED_IN' && session && (!USER || USER.id !== session.user.id)) { USER = session.user; openData(); }
     if (ev === 'TOKEN_REFRESHED') { reconnect(); if (pend().size) retrySoon(300); }
     if (ev === 'PASSWORD_RECOVERY') setTimeout(() => openSetPassword(true), 600);
-    if (ev === 'SIGNED_OUT') { USER = null; openedFor = null; DB = null; mode = 'local'; forgetShared(); renderSignIn(); } // LS_KEY stays: unsynced sets come back on the next sign-in
+    if (ev === 'SIGNED_OUT') { USER = null; openedFor = null; DB = null; mode = 'local'; forgetShared(); if (!(isGuest() && guestStart())) renderSignIn(); } // LS_KEY stays: unsynced sets come back on the next sign-in
   });
   const { data, error } = await SB.auth.getSession();
   if (data && data.session) { USER = data.session.user; await openData(); }
   else if (!USER) {
     // No signal and the sign-in token is due a refresh: open this phone's saved data instead of the sign-in page.
     const u = savedUser();
-    if (u && (error || navigator.onLine === false)) { USER = u; await openData(); } else renderStart();
+    if (u && (error || navigator.onLine === false)) { USER = u; await openData(); } else if (!(isGuest() && guestStart())) renderStart();
   }
 }
 function renderStart() {
@@ -7694,7 +7761,7 @@ async function openData() {
   if (openedFor === USER.id) return;
   if (navigator.onLine !== false && await needMfa()) { renderMfa(); return; }
   openedFor = USER.id; mfaFactor().then(f => { if (!!f !== MFA_ON) { MFA_ON = !!f; if (ready) rerender(); } });
-  LS_KEY = 'jobdone.v1:' + USER.id;
+  LS_KEY = 'jobdone.v1:' + USER.id; guestMove();
   const cached = lsLoad();
   ready = false; S = null; A = null; invalidate();
   if (cached && cached.S) { S = cached.S; A = cached.A || null; REST = restLoad(); renameLifts(S, A); UI = cached.UI || UI; ready = true; $('#app').innerHTML = ''; render(); maybePrompt(); }
