@@ -1346,9 +1346,11 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v240';
+const NEWS_ID = '2026-12-v241';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Smoother parties', 'Training together is steadier. Turns match on both phones, long exercise names come through in full, a friend who finishes shows as finished, and a party ends with that workout instead of following you into the next one.'],
+  ['Cleaner share cards', 'Boulder cards sit straight with matching tape, less chalk and numbers that line up. On Summit, the team rows no longer bump into the stats above them.'],
   ['Posts', 'Ask your friends something or share a thought from the top of Friends. You can attach one of your latest sets, so a question like “is this a PR?” comes with the numbers.'],
   ['Gym check-in', 'Went to the gym but don’t want to log? Tap + and pick Gym check-in. The day still counts for your week and your friends see it.'],
   ['Reps and sets graphs', 'Each exercise’s graph can now show total reps or sets per workout, next to e1RM, top set and volume.'],
@@ -1766,8 +1768,10 @@ async function inboxPoll() {
   INBOX_SEEN = new Set(now.map(([k]) => k));
   if (fresh.length) toast(esc(fresh[0][1]) + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''), 4000);
   if (inboxSig() !== was) rerender(); // nothing new, no redraw
+  if (A && partyIds().length) partyPrune();
   if (A && A.turns) turnWatch();
   if (A) partyEvents();
+  if (A && A.open && partyIds().length && inboxSig() !== was) renderWorkout(); // faces, last sets and turns stay current
   rtSync();
   INBOX_T = setTimeout(inboxPoll, FR_FULL_AT === 0 ? 1000 : A && A.turns ? 5000 : partyLive() ? 15000 : 60000);
 }
@@ -3669,7 +3673,7 @@ function trainWith(f, also = [], host) {
   if (A) { touchA(); statSync(); openWk(); }
   if (A && host && Array.isArray(host.ss)) setTimeout(() => syncAsk(f, host), 500);
   if (INBOX_ON) { clearTimeout(INBOX_T); INBOX_T = setTimeout(inboxPoll, 15000); }
-  toast(`Training with ${esc(names)}. They can join from their app.`);
+  toast(host ? `Joined ${esc(add[0].n)}’s party` : `Training with ${esc(names)}. They can join from their app.`);
 }
 // Match the friend you joined (Job, 15 Nov): their set count per lift and their rest, for this workout only.
 function syncAsk(f, l) {
@@ -3750,10 +3754,16 @@ function partySum(d) {
   return `<div class="card"><div class="card-h"><span class="eyebrow">Party</span></div><div class="list">${li('You', d.vol, d.sets)}${rows.map(r => li(String(r[0] || 'Friend').split(' ')[0], r[1], r[2], r[4])).join('')}</div>${both.length ? `<div class="cap mt2">Together: ${esc(both.slice(0, 4).join(', '))}${both.length > 4 ? ` +${both.length - 4}` : ''}</div>` : ''}</div>`;
 }
 // Same split as the friend who invited you (Job, 13 Nov: Mikey joined a Pull and got his own Full body).
+const short26 = n => baseName(n).slice(0, 26);
+function exFull(x) { // the live stat cuts names at 26 characters; find the real exercise so history and muscles line up
+  if (x.length < 26) return x;
+  return [...(S.customEx || []).map(e => e.name), ...Object.keys(ix().hist).map(baseName), ...LIB.map(e => e.name)].find(n => short26(n) === x) || x;
+}
 function useHostWorkout(host, xs) {
   const mine = S.splits.find(sp => sp.name.toLowerCase() === String(host.sp || '').toLowerCase());
   A.splitId = mine ? mine.id : null; A.splitName = String(host.sp || 'Workout').slice(0, 40);
-  A.ex = xs.map(n => { const m = mine && mine.ex.find(e => e.name === n); return m ? newExEntry(m.name, m.sets, m.rest, m.note, mine) : newExEntry(n); });
+  A.ex = xs.flatMap(n => { const m = mine ? mine.ex.filter(e => short26(e.name) === n) : []; // both sides of a one-arm lift
+    return m.length ? m.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, mine)) : [newExEntry(eqPref(exFull(n)))]; });
   A.orig = A.ex.map(e => e.name);
 }
 function liveStat() {
@@ -3776,9 +3786,10 @@ function turnPick(ppl) { const left = ppl.filter(x => x.c < x.t); if (!left.leng
 function turnState() {
   if (!A || !A.turns || !USER || !Array.isArray(A.party) || !A.party.length) return null;
   const me = myTurnInfo(); if (!me) return null;
-  const host = A.partyHost || USER.id, sk = A.turnSkip && A.turnSkip.cur === me.cur ? A.turnSkip.k : {};
+  const hs = [A.partyHost || USER.id], sk = A.turnSkip && A.turnSkip.cur === me.cur ? A.turnSkip.k : {};
   const ppl = [{ id: USER.id, n: 'You', c: A.wait ? me.t : me.c, t: me.t, pr: A.goFirst || 0 }];
-  for (const m of A.party) { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); if (l && l.tt && !l.wt && l.cur === me.cur && lvParty(l).includes(USER.id)) ppl.push({ id: m.id, n: m.n, c: +l.c || 0, t: +l.t || 0, pr: +l.pr || 0 }); }
+  for (const m of A.party) { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); if (l && lvParty(l).includes(USER.id) && l.h) hs.push(String(l.h)); if (l && l.tt && !l.wt && l.cur === me.cur && lvParty(l).includes(USER.id)) ppl.push({ id: m.id, n: m.n, c: +l.c || 0, t: +l.t || 0, pr: +l.pr || 0 }); }
+  const host = hs.sort()[0]; // two people who invited each other both think they're host: every phone picks the same one, so turns agree
   if (ppl.length < 2) return { lift: me.cur, waiting: true };
   ppl.forEach(x => { x.c += sk[x.id] || 0; });
   ppl.sort((a, b) => (b.pr || 0) - (a.pr || 0) || (a.id === host ? -1 : b.id === host ? 1 : a.id < b.id ? -1 : 1));
@@ -3871,17 +3882,16 @@ function partyAddSheet() {
 // Someone who joined and then left (Job, 15 Nov): their stat stops listing you, so drop them instead of showing them forever.
 function partyPrune() {
   if (!A || !Array.isArray(A.party) || !Array.isArray(FRIENDS)) return;
-  const gone = [];
+  const gone = [], fin = [];
   A.party = A.party.filter(p => { const f = FRIENDS.find(x => x.id === p.id), l = liveOf(f), inIt = l && lvParty(l).includes(USER.id);
-    if (inIt) { p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
+    if (inIt) { p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); if (p.sp && (f.stat.tr || []).includes(p.sp)) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
   const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && ((A.gone || []).some(g => g.id === f.id) || (A.pcodeUntil || 0) > Date.now()); });
   if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toast(`${esc(pName(back[0]).n.split(' ')[0])} ${(A.gone || []).length || !A.pcodeUntil ? 'is back' : 'joined'}`); }
   if (!gone.length) return;
   if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...partyIds()].sort()[0]; if (A.partyHost === USER.id) toast('You’re running the party now'); } // the host left: lowest id takes over
   if (!A.party.length) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; }
-  touchA(); statSync(); toast(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} left the party`);
+  touchA(); statSync(); toast(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
 }
-let PARTNER_POLL = 0;
 const NUDGE_AT = {};
 // Everything but Take turns lives here (Job, 15 Nov: too many buttons on top). Each row does its thing and closes the sheet.
 function partySetSheet() {
@@ -3904,7 +3914,7 @@ function partySetSheet() {
 async function partyCodeSheet() {
   if (!A) return;
   let c; try { c = await gymRpc('jobdone_party_code_make'); } catch (e) { return toast('Couldn’t make a code. Check your connection.'); }
-  A.pcodeUntil = Date.now() + 2 * 3600e3; touchA(); partnerTick();
+  A.pcodeUntil = Date.now() + 2 * 3600e3; touchA(); if (INBOX_ON) inboxPoll();
   openSheet(`<div class="stack"><h2>Party code</h2><b class="num" style="font-size:56px;letter-spacing:.12em">${esc(c)}</b><p class="m0 sec">Your gym buddy types this in Add a friend. You become friends and they join this workout. It works for 2 hours.</p><button class="btn block primary" data-a="closeSheet">Done</button></div>`, { label: 'Party code' });
 }
 async function partyCodeUse(v) {
@@ -3913,10 +3923,6 @@ async function partyCodeUse(v) {
   await friendsLoad(true); const f = (FRIENDS || []).find(x => x.id === r.host);
   if (!f) return toast(`You and ${esc(r.n || 'your friend')} are friends now.`);
   ACT.joinFriend({ dataset: { id: f.id } });
-}
-function partnerTick() { // every 20 s while training together, refresh friends to see their sets
-  clearTimeout(PARTNER_POLL); if (!partyIds().length || !HOSTED || !USER) return;
-  PARTNER_POLL = setTimeout(async () => { try { FRIENDS = await gymRpc('jobdone_friends_list') || FRIENDS; partyPrune(); partyEvents(); } catch (e) {} if (partyIds().length && document.getElementById('wk')) openWk(); partnerTick(); }, 20000);
 }
 // ---------- Seasons: 8 weeks each, starting Monday 2 Nov 2026. XP earned in the season; everyone starts at zero together.
 const SEASON0 = '2026-11-02', SEASON_NAMES = ['Winter Arc', 'Spring Build', 'Summer Cut', 'Iron Autumn', 'New Year Grind', 'Base Camp'];
@@ -4044,7 +4050,7 @@ function startWorkout(splitId, date, practice, lifts, title) {
   const sp = splitId ? splitById(splitId) : null;
   A = { id: uid(), splitId: sp ? sp.id : null, splitName: sp ? sp.name : 'Workout', start: Date.now(), touched: Date.now(), ex: sp ? sp.ex.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, sp)) : [], orig: sp ? sp.ex.map(e => e.name) : [], view: 'log', ...(practice ? { practice: true } : {}) };
   if (date && date !== today()) A.date = date;
-  if (GAME_ON && !practice) { const gc = gymOn() && gymCur(); if (gc) A.gym = gc.gym_id; if (sp && curBucket() !== 'main') A.ex = sp.ex.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, sp)); if (PARTY_NEXT) { A.party = PARTY_NEXT.slice(0, PARTY_MAX); A.partyHost = PARTY_HOST_NEXT || (USER && USER.id); PARTY_HOST_NEXT = null; A.turns = true; } }
+  if (GAME_ON && !practice) { const gc = gymOn() && gymCur(); if (gc) A.gym = gc.gym_id; if (sp && curBucket() !== 'main') A.ex = sp.ex.map(e => newExEntry(eqPref(e.name), e.sets, e.rest, e.note, sp)); if (PARTY_NEXT) { A.party = PARTY_NEXT.slice(0, PARTY_MAX); A.partyHost = PARTY_HOST_NEXT || (USER && USER.id); PARTY_HOST_NEXT = null; A.turns = true; setPartyNext(null); } } // used once (8 Dec: it stuck for 4 hours, so the next solo workout became a party)
   persist('jd/active'); openWk(); if (!practice) atGymAsk();
   if (lifts) { A.ex = lifts.map(n => newExEntry(eqPref(n), 3)); A.splitName = title || 'Workout'; touchA(); }
   else if (!sp) pickExercise(name => { A.ex.push(newExEntry(eqPref(name))); touchA(); });
@@ -4173,7 +4179,6 @@ function renderWorkout() {
   const hadPop = !!el.querySelector('.restbar') && el._rest === REST; // −30, +30, Pause redraw the timer; only a new rest slides up
   el._rest = REST;
   UPNEXT = upNext();
-  if (GAME_ON && partyIds().length) partnerTick();
   const gv = ghostVol(), dv = doneVol(), totalSets = A.ex.reduce((a, e) => a + e.sets.length, 0), doneSets = A.ex.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0);
   const scale = Math.max(gv, dv, 1);
   // One-line header (review 2): title with an ellipsis, then sets · kg · time, and a quiet Finish until every set is ticked.
@@ -4756,7 +4761,7 @@ function finHero(d) {
   // left tape, ROUTE CARD and a capital SENT!, the route number on a yellow hold
   handFont();
   const hold = (c, st) => `<svg class="fin-rock" style="${st}" viewBox="0 0 40 30" aria-hidden="true"><path d="M5 18C3 9 12 3 21 4s15 6 14 13-9 10-17 9S7 25 5 18z" fill="${c}"/><circle cx="20" cy="15" r="2.4" fill="#3A332C" opacity=".55"/></svg>`;
-  return `<div class="rc-hero fin fin-boulder">${hold('#5BA4CF', 'left:42%;top:calc(env(safe-area-inset-top, 0px) + 2px);width:40px;transform:rotate(-18deg)')}${hold('#E58A3A', 'right:-8px;top:52%;width:38px;transform:rotate(24deg)')}<div class="fin-tag">${tapeSVG('tape fin-tl', 1)}<div class="fin-tape-r">${tapeSVG('tape', 4)}<span>Job’s done</span></div>
+  return `<div class="rc-hero fin fin-boulder">${hold('#5BA4CF', 'left:42%;top:calc(env(safe-area-inset-top, 0px) + 2px);width:40px;transform:rotate(-18deg)')}<div class="fin-tag">${tapeSVG('tape fin-tl', 1)}<div class="fin-tape-r">${tapeSVG('tape', 1)}<span>Job’s done</span></div>
     <div class="fin-row"><div><div class="fin-eb">Route card</div><h1>SENT!</h1></div><div class="fin-num">#${d.num}</div></div>
     <div class="rc-line">${line}</div><div class="fin-sub">${when}</div>${tags}</div></div>`;
 }
@@ -4769,19 +4774,15 @@ function monthHero(ym, d) {
   if (k === 'spidey') return `<div class="rc-hero fin fin-sky">${halftoneSVG()}${webSVG('fin-web')}<div class="fin-cap"><div class="fin-eb">City report · The Daily Web</div><h1>${mon}</h1>${sub}</div>${tags}</div>`;
   if (k === 'cliffs') { const n = new Date(), sk = skyNow(n.getHours() + n.getMinutes() / 60), tod = todOf(n.getHours());
     return `<div class="rc-hero fin fin-summit tod-${tod}" style="--sky1:${sk.s1};--sky2:${sk.s2};--sky3:${sk.s3}"><div class="fin-ridges" aria-hidden="true"></div><div class="fin-eb">Summit log · Month in the mountains</div><h1>${mon}</h1>${sub}${tags}</div>`; }
-  return `<div class="rc-hero fin fin-boulder">${wallSVG()}<div class="fin-tag">${chalkSVG().replace('class="fin-chalk"', 'class="fin-chalk on-tag"').replace(/id="ch([bs])"/g, 'id="cht$1"').replace(/#ch([bs])\)/g, '#cht$1)')}${tapeSVG('tape l', 1)}${tapeSVG('tape r', 4)}
+  return `<div class="rc-hero fin fin-boulder">${wallSVG()}<div class="fin-tag">${chalkSVG().replace('class="fin-chalk"', 'class="fin-chalk on-tag"').replace(/id="ch([bs])"/g, 'id="cht$1"').replace(/#ch([bs])\)/g, '#cht$1)')}${tapeSVG('tape l', 1)}${tapeSVG('tape r', 1)}
     <div class="fin-eb">Route book · Monthly sends</div><h1>${mon}</h1>${sub}${tags}</div></div>`;
 }
-// Boulder: a strip of used climbing tape: torn zigzag ends, creases, grime and chalky thumbprints.
+// Boulder: a clean strip of climbing tape; the torn ends mirror each other so both corners match (Job, 8 Dec)
 function tapeSVG(cls, seed) {
   let n = seed * 9301 + 49297; const r = () => ((n = (n * 16807) % 2147483647) / 2147483647);
-  const end = (x, dir) => { let p = ''; for (let y = 0; y <= 24; y += 3) p += `L${(x + dir * (r() * 5 - 1)).toFixed(1)} ${Math.min(y, 24)}`; return p; };
-  let d = 'M4 0L76 0' + end(76, 1).slice(0) + 'L4 24' + end(4, -1).split('L').reverse().join('L').replace(/L$/, '') + 'Z';
-  const pts = []; for (let y = 0; y <= 24; y += 3) pts.push([76 + (r() * 5 - 1), y]); const lp = []; for (let y = 24; y >= 0; y -= 3) lp.push([4 - (r() * 5 - 1), y]);
-  d = 'M4 0' + pts.map(([x, y]) => `L${x.toFixed(1)} ${y}`).join('') + lp.map(([x, y]) => `L${x.toFixed(1)} ${y}`).join('') + 'Z';
-  let grime = ''; for (let i = 0; i < 40; i++) grime += `<circle cx="${(6 + r() * 68).toFixed(1)}" cy="${(2 + r() * 20).toFixed(1)}" r="${(.25 + r() * .7).toFixed(2)}" opacity="${(.3 + r() * .7).toFixed(2)}"/>`;
-  const crease = [0, 1, 2].map(() => { const x = 14 + r() * 52; return `M${x.toFixed(1)} 0L${(x + r() * 10 - 5).toFixed(1)} 24`; }).join('');
-  return `<svg class="${cls}" viewBox="0 0 80 24" preserveAspectRatio="none" aria-hidden="true"><path class="tb" d="${d}"/><path class="tc" d="${crease}"/><g class="tg">${grime}</g><ellipse class="tp" cx="${(30 + r() * 20).toFixed(1)}" cy="12" rx="9" ry="7"/></svg>`;
+  const z = []; for (let y = 0; y <= 24; y += 3) z.push(r() * 4 - 1);
+  const d = 'M4 0' + z.map((o, i) => `L${(76 + o).toFixed(1)} ${i * 3}`).join('') + z.slice().reverse().map((o, i) => `L${(4 - o).toFixed(1)} ${24 - i * 3}`).join('') + 'Z';
+  return `<svg class="${cls}" viewBox="0 0 80 24" preserveAspectRatio="none" aria-hidden="true"><path class="tb" d="${d}"/></svg>`;
 }
 // Boulder: chalk on the wall: dusty clouds, speckle and finger swipes.
 let CHALK = '';
@@ -5059,7 +5060,7 @@ async function drawShare(d, o = shareOpts(d)) {
     g.fillStyle = INK; g.font = F(900, 132); g.fillText(sp('Summit', -3), 64, 280); g.fillText(sp('reached.', -3), 64, 400);
     g.letterSpacing = '0px'; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(/^summit reached/i.test(line) ? 'That ridge is behind you.' : line, 44), 70, 462);
     // elevation profile card
-    const px = 56, py = 520, pw = W - 112, ph = 380; g.fillStyle = CARD; RR(px, py, pw, ph, 32); g.fill();
+    const px = 56, py = 520, pw = W - 112, ph = 364; g.fillStyle = CARD; RR(px, py, pw, ph, 32); g.fill();
     g.fillStyle = INK2; g.font = F(700, 24); g.fillText(sp(`${split.toUpperCase()} · ROUTE #${d.num} · ${date.toUpperCase()}`, 2), px + 36, py + 56); g.letterSpacing = '0px';
     g.fillStyle = INK; g.font = F(800, 36); wrap(heavy, px + 36, py + 112, pw - 170, 44);
     const pts = []; let cum = 0; const tot = Math.max(1, allLifts.reduce((a, r) => a + r.vol, 0));
@@ -5074,14 +5075,14 @@ async function drawShare(d, o = shareOpts(d)) {
     const [fx, fy] = P[P.length - 1]; g.strokeStyle = INK; g.lineWidth = 4; g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx, fy - 70); g.stroke();
     g.fillStyle = '#E0303C'; g.beginPath(); g.moveTo(fx, fy - 70); g.lineTo(fx - 54, fy - 56); g.lineTo(fx, fy - 42); g.fill();
     // stats
-    g.letterSpacing = '0px'; const cw = pw / Math.max(1, stats.length); if (stats.length) { g.fillStyle = CARD; RR(px, 930, pw, 150, 28); g.fill(); }
-    stats.forEach(([a, b, key], i) => { const x = px + i * cw + 36; g.fillStyle = key === 'prs' && d.prs.length ? '#C98A00' : INK; g.font = F(800, a.length > 6 ? 38 : 50); g.fillText(a, x, 1004); g.fillStyle = INK2; g.font = F(600, 26); g.fillText(b, x, 1046); });
+    g.letterSpacing = '0px'; const cw = pw / Math.max(1, stats.length); if (stats.length) { g.fillStyle = CARD; RR(px, 900, pw, 150, 28); g.fill(); }
+    stats.forEach(([a, b, key], i) => { const x = px + i * cw + 36; g.fillStyle = key === 'prs' && d.prs.length ? '#C98A00' : INK; g.font = F(800, a.length > 6 ? 38 : 50); g.fillText(a, x, 974); g.fillStyle = INK2; g.font = F(600, 26); g.fillText(b, x, 1016); });
     // waypoints
-    g.letterSpacing = '0px'; let y = stats.length ? 1118 : 978; g.font = F(700, 30);
-    if (!lifts.length && FILL !== 'shrink') { g.fillStyle = CARD; RR(px, y - 52, pw, CH - 60 - (y - 52), 28); g.fill(); fillIn(px + 36, y, pw - 72, CH - 100 - y, { title: 'TERRAIN COVERED', ink: INK, dim: INK2, bar: night ? '#9CC4E8' : '#1F7A99', track: night ? 'rgba(255,255,255,.15)' : 'rgba(18,48,74,.12)' }); }
-    lifts.slice(0, 3).forEach((r, i) => { g.fillStyle = CARD; RR(px, y - 44, pw, 64, 20); g.fill(); g.fillStyle = INK; g.font = F(800, 24); g.beginPath(); g.arc(px + 40, y - 12, 18, 0, 7); g.fill();
-      g.fillStyle = night ? '#0E1828' : '#fff'; g.textAlign = 'center'; g.fillText(String(i + 1), px + 40, y - 3); g.textAlign = 'left'; g.fillStyle = INK; g.font = F(700, 30); g.fillText(fit(r.name, 26), px + 76, y);
-      g.textAlign = 'right'; g.font = F(800, 30); g.fillText((r.pr ? (r.tag || 'PR') + '  ' : '') + fit(r.txt, 18), px + pw - 32, y); g.textAlign = 'left'; y += 70; });
+    g.letterSpacing = '0px'; let y = stats.length ? 1066 : 900; g.font = F(700, 30); // y is the top of the next box
+    if (!lifts.length && FILL !== 'shrink') { g.fillStyle = CARD; RR(px, y, pw, CH - 60 - y, 28); g.fill(); fillIn(px + 36, y + 52, pw - 72, CH - 152 - y, { title: 'TERRAIN COVERED', ink: INK, dim: INK2, bar: night ? '#9CC4E8' : '#1F7A99', track: night ? 'rgba(255,255,255,.15)' : 'rgba(18,48,74,.12)' }); }
+    lifts.slice(0, 3).forEach((r, i) => { g.fillStyle = CARD; RR(px, y, pw, 60, 20); g.fill(); g.fillStyle = INK; g.font = F(800, 24); g.beginPath(); g.arc(px + 40, y + 30, 18, 0, 7); g.fill();
+      g.fillStyle = night ? '#0E1828' : '#fff'; g.textAlign = 'center'; g.fillText(String(i + 1), px + 40, y + 39); g.textAlign = 'left'; g.fillStyle = INK; g.font = F(700, 30); g.fillText(fit(r.name, 26), px + 76, y + 41);
+      g.textAlign = 'right'; g.font = F(800, 30); g.fillText((r.pr ? (r.tag || 'PR') + '  ' : '') + fit(r.txt, 18), px + pw - 32, y + 41); g.textAlign = 'left'; y += 76; });
     g.fillStyle = INK2; g.font = F(600, 24); g.textAlign = 'center'; g.fillText(`Job’s Done! ${INVITE.cliffs} at ${APP_URL}`, W / 2, CH - 26); g.textAlign = 'left'; g.restore();
   } else {
     // Boulder: a route tag taped to the chalk wall
@@ -5105,60 +5106,45 @@ async function drawShare(d, o = shareOpts(d)) {
         blob(x, y, r, sh, rot); g.fillStyle = col; g.fill();
         const gr4 = g.createLinearGradient(x, y - r, x, y + r); gr4.addColorStop(0, 'rgba(255,255,255,.22)'); gr4.addColorStop(.55, 'rgba(255,255,255,0)'); gr4.addColorStop(1, 'rgba(0,0,0,.12)'); g.fillStyle = gr4; g.fill();
         g.fillStyle = 'rgba(40,32,30,.6)'; g.beginPath(); g.arc(x + bx * r, y + by * r, Math.max(3.5, r * .12), 0, 7); g.fill(); g.restore(); } }
-    // chalk dust: soft smudges, speckle and a few finger swipes (Job: chalky, not too much)
     let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    // chalk (Job, 22 Oct: less like round blots): each mark is a few soft, uneven drag strokes plus grain, so it reads as a smear from chalky fingers
-    let CK = '255,255,255'; const dust = (x, y, r, a) => { const ang = rnd() * Math.PI;
-      for (let k = 0; k < 4 + rnd() * 3; k++) { const ox = (rnd() - .5) * r * .7, oy = (rnd() - .5) * r * .5, len = r * (.6 + rnd() * .9), a2 = ang + (rnd() - .5) * .5, w0 = r * (.12 + rnd() * .14);
-        for (let i = 0; i < len; i += 3) { const f = i / len, w = w0 * (1 - f * .6) * (.7 + rnd() * .6), px = x + ox + Math.cos(a2) * (i - len / 2) + Math.sin(f * 6) * 4, py = y + oy + Math.sin(a2) * (i - len / 2);
-          const gr3 = g.createRadialGradient(px, py, 0, px, py, w); gr3.addColorStop(0, `rgba(${CK},${a * .1 * (1 - f * .5)})`); gr3.addColorStop(1, `rgba(${CK},0)`); g.fillStyle = gr3; g.fillRect(px - w, py - w, w * 2, w * 2); } }
-      for (let i = 0; i < r * 1.4; i++) { const t = (rnd() - .5) * 1.2 + (rnd() < .5 ? ang : ang + Math.PI), dd = Math.pow(rnd(), .8) * r; g.fillStyle = `rgba(${CK},${Math.min(1, a + .2) * rnd() * .8})`; g.fillRect(x + Math.cos(t) * dd, y + Math.sin(t) * dd * .7, 1 + rnd() * 2.5, 1 + rnd() * 2); } };
-    const swipe = (x, y, len, ang, a) => { for (let f = 0; f < 3; f++) { const ox = Math.cos(ang + Math.PI / 2) * f * 16, oy = Math.sin(ang + Math.PI / 2) * f * 16, l = len * (.7 + rnd() * .3);
-      for (let i = 0; i < l; i += 2) { const fade = 1 - i / l; g.fillStyle = `rgba(${CK},${a * fade * (.4 + rnd() * .6)})`; g.fillRect(x + ox + Math.cos(ang) * i + (rnd() - .5) * 5, y + oy + Math.sin(ang) * i + (rnd() - .5) * 5, 2 + rnd() * 3, 2 + rnd() * 3); } } };
-    const chalkMarks = (spots, swipes) => { spots.forEach(([x, y, r, a]) => dust(x, y, r, a)); swipes.forEach(([x, y, l, ang, a]) => swipe(x, y, l, ang, a)); };
-    chalkMarks([[40, 260, 130, 1], [1040, 520, 110, .95], [60, 1180, 150, 1], [990, 1290, 120, .95], [520, 30, 110, .9], [1050, 900, 90, .85], [20, 640, 80, .85]], [[20, 760, 170, -.5, 1], [930, 120, 160, 2.6, 1], [1000, 1080, 140, 3.5, .9], [240, 1320, 150, -.2, .9]]);
     const PUR = '#6C3FD6', MUS = '#F4B728', INK = '#2B213A', INK2 = 'rgba(43,33,58,.62)', HOLDS = ['#E2453C', '#2F7FD8', '#2E8B4E', '#F4B728', '#6C3FD6', '#F07A2B'];
     // rope down the right edge
-    g.strokeStyle = PUR; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - 46, -20); g.bezierCurveTo(W - 10, 400, W - 90, 800, W - 36, H + 20); g.stroke();
+    g.strokeStyle = PUR; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - 40, -20); g.bezierCurveTo(W - 22, 400, W - 58, 800, W - 40, H + 20); g.stroke();
     g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.setLineDash([10, 14]); g.stroke(); g.setLineDash([]);
     g.save(); g.translate(0, OY);
     // the tag
-    g.save(); g.translate(W / 2 - 20, 690 - GAP / 2); g.rotate(-.025);
-    const TW = 900, TH = 1180 - GAP; g.shadowColor = 'rgba(43,33,58,.28)'; g.shadowBlur = 40; g.shadowOffsetY = 14; g.fillStyle = '#FFFDFA'; RR(-TW / 2, -TH / 2, TW, TH, 22); g.fill(); g.shadowColor = 'transparent';
-    // used climbing tape: torn zigzag ends, creases, grime and a chalky thumbprint
-    // uneven, asymmetrical tape (Job, 22 Oct): two strips the same size (Job, 22 Oct) set at different angles and heights; the left one carries the name
-    [[-TW / 2 + 140, -TH / 2 - 4, -.27, 290, 74], [TW / 2 - 110, -TH / 2 + 16, .55, 290, 74]].forEach(([x, y, a, TL, TT], k) => { g.save(); g.translate(x, y); g.rotate(a);
-      g.beginPath(); g.moveTo(-TL / 2, -TT / 2); for (let yy = -TT / 2; yy <= TT / 2; yy += 6) g.lineTo(TL / 2 + (rnd() * 12 - 3), yy); for (let yy = TT / 2; yy >= -TT / 2; yy -= 6) g.lineTo(-TL / 2 - (rnd() * 12 - 3), yy); g.closePath();
-      g.shadowColor = 'rgba(43,33,58,.18)'; g.shadowBlur = 6; g.shadowOffsetY = 3; g.fillStyle = 'rgba(241,235,222,.94)'; g.fill(); g.shadowColor = 'transparent';
-      g.save(); g.clip(); g.strokeStyle = 'rgba(120,105,85,.28)'; g.lineWidth = 2; for (let i = 0; i < 4; i++) { const cx = -TL / 2 + 20 + rnd() * (TL - 40); g.beginPath(); g.moveTo(cx, -TT / 2); g.lineTo(cx + rnd() * 24 - 12, TT / 2); g.stroke(); }
-      for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(90,75,60,${.1 + rnd() * .25})`; g.beginPath(); g.arc(-TL / 2 + rnd() * TL, -TT / 2 + rnd() * TT, .6 + rnd() * 1.8, 0, 7); g.fill(); }
-      const tp = g.createRadialGradient(k ? -20 : 25, 0, 0, k ? -20 : 25, 0, 26); tp.addColorStop(0, 'rgba(110,95,80,.28)'); tp.addColorStop(1, 'rgba(110,95,80,0)'); g.fillStyle = tp; g.beginPath(); g.ellipse(k ? -20 : 25, 0, 26, 20, 0, 0, 7); g.fill();
-      // the app's name in marker on the left strip of tape, like climbers label their routes (Job, 22 Oct)
-      if (!k) { g.fillStyle = 'rgba(28,22,40,.9)'; g.font = `42px "JD Marker", "Marker Felt", "Chalkboard SE", cursive`; g.textAlign = 'center'; g.letterSpacing = '0px'; g.rotate(-.03); g.fillText('Job’s Done', 4, 16); g.textAlign = 'left'; }
-      g.restore(); g.restore(); });
+    const CUT = lifts.length ? (5 - Math.min(5, lifts.length)) * 66 : 0; // no empty space under a short list
+    g.save(); g.translate(W / 2, 690 - GAP / 2); // a shorter card shrinks from both ends, so it stays centred
+    const TW = 900, TH = 1180 - GAP - CUT; g.shadowColor = 'rgba(43,33,58,.28)'; g.shadowBlur = 40; g.shadowOffsetY = 14; g.fillStyle = '#FFFDFA'; RR(-TW / 2, -TH / 2, TW, TH, 22); g.fill(); g.shadowColor = 'transparent';
+    // two matching strips of tape, mirrored on the top corners (Job, 8 Dec: even and clean); the left one carries the name
+    const TL = 270, TT = 72, ZZ = []; for (let yy = -TT / 2; yy <= TT / 2; yy += 6) ZZ.push(rnd() * 10 - 2);
+    [1, -1].forEach(side => { g.save(); g.translate(-side * (TW / 2 - 96), -TH / 2 + 4); g.rotate(-side * .3); g.scale(side, 1);
+      g.beginPath(); g.moveTo(-TL / 2, -TT / 2); ZZ.forEach((z, i) => g.lineTo(TL / 2 + z, -TT / 2 + i * 6)); ZZ.slice().reverse().forEach((z, i) => g.lineTo(-TL / 2 - z, TT / 2 - i * 6)); g.closePath();
+      g.shadowColor = 'rgba(43,33,58,.16)'; g.shadowBlur = 6; g.shadowOffsetY = 3; g.fillStyle = 'rgba(241,235,222,.96)'; g.fill(); g.shadowColor = 'transparent';
+      if (side > 0) { g.fillStyle = 'rgba(28,22,40,.9)'; g.font = `42px "JD Marker", "Marker Felt", "Chalkboard SE", cursive`; g.textAlign = 'center'; g.letterSpacing = '0px'; g.fillText('Job’s Done', 0, 15); g.textAlign = 'left'; }
+      g.restore(); });
     const L = -TW / 2 + 60; let y = -TH / 2 + 110;
     g.fillStyle = INK2; g.font = F(800, 26); g.fillText(sp('ROUTE CARD', 4), L, y);
     g.textAlign = 'right'; g.fillText(sp(date.toUpperCase(), 2), TW / 2 - 60, y); g.textAlign = 'left';
     y += 150; g.fillStyle = PUR; g.font = F(900, 170); g.fillText(sp('SENT!', -4), L - 6, y);
     // grade badge
-    const hold = (x, y, r, col, seed = 1) => { g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (.82 + .18 * Math.abs(Math.sin(seed * 7 + i * 2.3))); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .9); } g.closePath(); g.fillStyle = col; g.fill(); g.fillStyle = 'rgba(0,0,0,.12)'; g.beginPath(); g.arc(x + r * .1, y + r * .1, r * .16, 0, 7); g.fill(); };
+    const hold = (x, y, r, col, seed = 1) => { g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (.93 + .07 * Math.abs(Math.sin(seed * 7 + i * 2.3))); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .9); } g.closePath(); g.fillStyle = col; g.fill(); };
     hold(TW / 2 - 150, y - 60, 92, MUS, 3); g.fillStyle = INK; g.font = F(900, 54); g.textAlign = 'center'; g.letterSpacing = '0px'; g.fillText('#' + d.num, TW / 2 - 150, y - 42); g.textAlign = 'left';
     y += 60; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(line, 40), L, y);
     y += 70; g.font = F(800, 30); const tg = split.toUpperCase(), tw = g.measureText(tg).width + 48; g.fillStyle = PUR; RR(L, y - 40, tw, 58, 29); g.fill(); g.fillStyle = '#fff'; g.fillText(sp(tg, 2), L + 24, y - 2);
     // stats on holds
     const HC = { time: '#E7E0F7', vol: '#DDEBF7', sets: '#E3F1E6', prs: '#FFF1CF' };
-    if (stats.length) y += 120; stats.forEach(([a, b, key], i) => { const x = L + 95 + (1.5 + i - (stats.length - 1) / 2) * 196; hold(x, y, 84, key === 'prs' && d.prs.length ? MUS : HC[key], i + 5);
+    if (stats.length) y += 120; stats.forEach(([a, b, key], i) => { const x = (i - (stats.length - 1) / 2) * 196; hold(x, y, 84, key === 'prs' && d.prs.length ? MUS : HC[key], i + 5);
       g.fillStyle = INK; g.textAlign = 'center'; g.letterSpacing = '0px'; g.font = F(900, a.length > 6 ? 34 : 46); g.fillText(a, x, y + 10); g.fillStyle = INK2; g.font = F(800, 20); g.fillText(sp(b.toUpperCase(), 1), x, y + 112); g.textAlign = 'left'; });
     y += stats.length ? 180 : 40; g.letterSpacing = '0px'; g.fillStyle = PUR; g.font = `italic 700 32px ${SANS}`; y += (wrap(heavy, L, y, TW - 120, 42) - 1) * 42 + 70; if (lifts.length) { g.fillStyle = INK2; g.font = F(800, 24); g.fillText(sp(team ? 'THE CREW' : 'PROBLEMS SENT', 4), L, y); } else fillIn(L, y, TW - 120, TH / 2 - 40 - y, { title: 'MUSCLES ON THE WALL', ink: INK, dim: INK2, bar: PUR, track: 'rgba(108,63,214,.14)' }); y += 64;
+    const VR = TW / 2 - (lifts.some(r => r.pr) ? 170 : 60); // every number ends on the same line
     lifts.sort((a, b) => b.pr - a.pr).slice(0, 5).forEach((r, i) => { hold(L + 18, y - 12, 20, HOLDS[i % HOLDS.length], i + 2); g.letterSpacing = '0px'; g.fillStyle = INK; g.font = F(700, 34); g.fillText(fit(r.name, 22), L + 56, y);
-      g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 16), TW / 2 - (r.pr ? 170 : 60), y);
+      g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 16), VR, y);
       if (r.pr) { g.fillStyle = MUS; RR(TW / 2 - 150, y - 36, 90, 48, 24); g.fill(); g.fillStyle = INK; g.font = F(900, 24); g.textAlign = 'center'; g.fillText(r.tag || 'PR', TW / 2 - 105, y - 4); }
       g.textAlign = 'left'; y += 66; });
-    // a little chalk on the card itself, from chalky hands
-    CK = '150,138,126'; chalkMarks([[-TW / 2 + 70, TH / 2 - 60, 70, .34], [TW / 2 - 36, -TH / 2 + 260, 56, .3], [TW / 2 - 80, TH / 2 - 120, 50, .26]], [[TW / 2 - 210, TH / 2 - 44, 110, -.35, .5], [-TW / 2 + 40, -TH / 2 + 170, 90, .4, .45]]);
     g.restore(); g.letterSpacing = '0px';
-    mark(80, CH - 34, INK, .7);
-    g.fillStyle = INK; g.font = F(700, 23); g.textAlign = 'right'; g.fillText(`${INVITE.climb} at ${APP_URL}`, W - 84, CH - 40); g.textAlign = 'left'; g.restore();
+    mark(80, H - OY - 34, INK, .7); // bottom of the picture, also on a Story
+    g.fillStyle = INK; g.font = F(700, 23); g.textAlign = 'right'; g.fillText(`${INVITE.climb} at ${APP_URL}`, W - 84, H - OY - 40); g.textAlign = 'left'; g.restore();
   }
   g.letterSpacing = '0px';
   return c;
@@ -5334,10 +5320,10 @@ async function drawMonth(d) {
     const rid = await img(urlOf(tok('--ridges', ''))); if (rid) { g.globalAlpha = .9; cover(rid, 0, 300, W, H - 300, 0); g.globalAlpha = 1; }
     S0 = { fam: SANS, ink: night ? '#fff' : '#12304A', dim: night ? 'rgba(255,255,255,.75)' : 'rgba(18,48,74,.7)', acc: night ? '#9CC4E8' : '#1F7A99', card: night ? 'rgba(14,24,40,.8)' : 'rgba(255,255,255,.84)', line: night ? 'rgba(255,255,255,.15)' : 'rgba(18,48,74,.12)', tag: 'SUMMIT LOG', right: 'MONTH IN THE MOUNTAINS', head: mon, lifts: 'NEW HEIGHTS', mus: 'TERRAIN COVERED', foot: `Job’s Done! ${INVITE.cliffs} at ${APP_URL}`, peak: true };
   } else {
-    g.fillStyle = '#EFEBE5'; g.fillRect(0, 0, W, H); cover(await img(bgOf('#bg', '::before'))); g.fillStyle = 'rgba(120,108,96,.18)'; g.fillRect(0, 0, W, H);
-    [[150, 170, '#6C3FD6', 58], [930, 150, '#F4B728', 50], [990, 760, '#2BA39A', 46], [80, 1010, '#E2463A', 44]].forEach(([x, y, col, r]) => { g.fillStyle = 'rgba(0,0,0,.14)'; g.beginPath(); g.ellipse(x, y + 8, r * 1.15, r * .8, 0, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r * 1.15, r * .8, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.ellipse(x - r * .3, y - r * .3, r * .45, r * .2, 0, 0, 7); g.fill(); g.fillStyle = '#3A3340'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); });
-    g.strokeStyle = '#6C3FD6'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(1010, 0); g.bezierCurveTo(940, 300, 1060, 520, 1000, 760); g.stroke();
-    S0 = { fam: SANS, ink: '#2A2230', dim: '#776B62', acc: '#6C3FD6', card: 'rgba(251,249,246,.94)', line: 'rgba(42,34,48,.12)', tag: 'ROUTE BOOK', right: 'MONTHLY SENDS', head: mon, lifts: 'PROJECTS SENT', mus: 'HOLDS USED', foot: `Job’s Done! ${INVITE.climb} at ${APP_URL}`, tape: true };
+    g.fillStyle = '#EFEBE5'; g.fillRect(0, 0, W, H); cover(await img(bgOf('#bg', '::before'))); g.fillStyle = 'rgba(239,235,229,.6)'; g.fillRect(0, 0, W, H); // faded so no hold sits behind the text
+    // no extra holds: they sat on the header text (Job, 8 Dec: clean); the wallpaper has its own. Same rope as the workout card
+    g.strokeStyle = '#6C3FD6'; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - 40, -20); g.bezierCurveTo(W - 22, 400, W - 58, 800, W - 40, H + 20); g.stroke();
+    S0 = { fam: SANS, ink: '#2A2230', dim: '#776B62', acc: '#6C3FD6', card: '#FBF9F6', line: 'rgba(42,34,48,.12)', tag: 'ROUTE BOOK', right: 'MONTHLY SENDS', head: mon, lifts: 'PROJECTS SENT', mus: 'HOLDS USED', foot: `Job’s Done! ${INVITE.climb} at ${APP_URL}`, tape: true };
   }
   const { fam, ink, dim, acc, card, line } = S0;
   // header: logo, the theme's label, the month
@@ -5351,11 +5337,10 @@ async function drawMonth(d) {
     stats.forEach(([a, b], i) => { const x = W / 2 + (i - 1.5) * 234, y = ty + 110; hex(x, y, 112); g.fillStyle = i === 2 && d.top.length ? acc : 'rgba(20,34,84,.92)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.stroke();
       g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = F(800, a.length > 5 ? 42 : 54, fam); g.fillText(a, x, y + 6); g.font = F(700, 20, fam); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(sp(b.toUpperCase(), 2), x, y + 44); g.letterSpacing = '0px'; g.textAlign = 'left'; }); }
   else { const tw = (W - 144 - 3 * 20) / 4; stats.forEach(([a, b], i) => { const x = 72 + i * (tw + 20);
-      if (S0.tape) { g.save(); g.translate(x + tw / 2, ty + 110); g.rotate((i % 2 ? 1 : -1) * .015); g.translate(-(x + tw / 2), -(ty + 110)); }
       g.fillStyle = card; RR(x, ty, tw, 220, 26); g.fill(); g.strokeStyle = line; g.lineWidth = 2; g.stroke();
       if (S0.tape) { g.fillStyle = 'rgba(244,183,40,.55)'; g.fillRect(x + tw / 2 - 40, ty - 14, 80, 30); }
       g.fillStyle = i === 2 && d.top.length ? acc : ink; g.font = F(800, a.length > 5 ? 44 : 60, fam); g.fillText(a, x + 22, ty + 120); g.fillStyle = dim; g.font = F(600, 24, fam); g.fillText(b, x + 22, ty + 170);
-      if (S0.tape) g.restore(); }); }
+      }); }
   // records, then sets by muscle as bars
   let y = 760; const lifts = d.top.slice(0, 4), mus = d.musL.slice(0, 4), mx = mus.length ? mus[0][1] : 1;
   const boxH = 60 + Math.max(1, lifts.length) * 64;
