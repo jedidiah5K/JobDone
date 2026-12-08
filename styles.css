@@ -2593,5 +2593,8 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 /* Boulder cards (Job, 8 Dec: clean and even): the card sits straight, the same tape mirrored on both top corners */
 .fin-boulder .fin-tag { transform: none; }
 .fin-boulder .fin-tag > .tape.fin-tl, .fin-boulder .fin-tag > .fin-tape-r, .fin-boulder .fin-tag > .tape.l, .fin-boulder .fin-tag > .tape.r { top: -20px; width: 104px; height: 26px; }
-.fin-boulder .fin-tag > .tape.fin-tl, .fin-boulder .fin-tag > .tape.l { left: -14px; right: auto; transform: rotate(-14deg); }
-.fin-boulder .fin-tag > .fin-tape-r, .fin-boulder .fin-tag > .tape.r { right: -14px; left: auto; transform: rotate(14deg); }
+.fin-boulder .fin-tag > .tape.fin-tl, .fin-boulder .fin-tag > .tape.l { left: -14px; right: auto; transform: rotate(-17deg); }
+.fin-boulder .fin-tag > .fin-tape-r, .fin-boulder .fin-tag > .tape.r { right: -14px; left: auto; transform: rotate(17deg); }
+/* finish page: the name on the left tape, like the share card (Job, 8 Dec) */
+.fin-boulder .fin-tag > .fin-tape-r.tl { top: -20px; width: 104px; height: 26px; left: -14px; right: auto; transform: rotate(-17deg); }
+.fin-boulder .fin-tag > .tape.fin-tr { position: absolute; z-index: 3; top: -20px; width: 104px; height: 26px; right: -14px; left: auto; transform: rotate(17deg); }
