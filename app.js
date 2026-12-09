@@ -870,11 +870,11 @@ function maybeImportSplit() {
   try { sessionStorage.removeItem('jd-split'); } catch (e) {}
   let d; try { d = JSON.parse(fromB64u(tok)); } catch (e) { toast('That split link is broken.'); return false; }
   if (!d || typeof d.n !== 'string' || !Array.isArray(d.x) || !d.x.length) return false;
-  const name = d.n.slice(0, 40), clamp = (v, lo, hi, df) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : df;
-  const ex = d.x.slice(0, 30).filter(r => Array.isArray(r) && typeof r[0] === 'string').map(r => ({ name: r[0].slice(0, 60), sets: clamp(r[1], 1, 10, 3), repMin: clamp(r[2], 1, 50, 6), repMax: clamp(r[3], 1, 50, 10), rest: clamp(r[4], 15, 900, 120), note: '' }));
+  const name = d.n.replace(/\s+/g, ' ').trim().slice(0, 40) || 'Shared split', clamp = (v, lo, hi, df) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : df;
+  const ex = d.x.slice(0, 30).filter(r => Array.isArray(r) && typeof r[0] === 'string').filter(r => r[0].trim()).map(r => ({ name: r[0].replace(/\s+/g, ' ').trim().slice(0, 40), sets: clamp(r[1], 1, 10, 3), repMin: clamp(r[2], 1, 50, 6), repMax: clamp(r[3], 1, 50, 10), rest: clamp(r[4], 15, 900, 120), note: '' }));
   if (!ex.length) return false;
   const color = /^#[0-9a-fA-F]{6}$/.test(d.c) ? d.c : PALETTE[S.splits.length % PALETTE.length];
-  setTimeout(() => confirmSheet({ title: 'Add ' + name + ' to your splits?', body: 'Someone shared this split with you: ' + esc(ex.map(e => baseName(e.name)).join(', ')) + '.', ok: 'Add split', onOk: () => { const id = 'sp-' + uid(); S.splits.push({ id, name, color, archived: false, ex }); S.rotation.push(id); persist('jd/meta'); NAV.tab = 'splits'; NAV.stack = []; render(); toast(esc(name) + ' added to your splits'); } }), 400);
+  setTimeout(() => confirmSheet({ title: 'Add ' + name + ' to your splits?', body: 'Someone shared this split with you: ' + esc(ex.map(e => baseName(e.name)).join(', ')) + '.', ok: 'Add split', key: false, onOk: () => { const id = 'sp-' + uid(); S.splits.push({ id, name, color, archived: false, ex }); S.rotation.push(id); persist('jd/meta'); NAV.tab = 'splits'; NAV.stack = []; render(); toast(esc(name) + ' added to your splits'); } }), 400);
   return true;
 }
 // Routines by where you train (Job, 13 Nov, after Hevy's Explore tab): a tile with a line icon for each place.
@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v249';
+const NEWS_ID = '2026-12-v250';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Fits small phones', 'On small screens with large text, the tick button, Progress tabs and Rewards stamps stay on screen. Split settings and step counts only take sensible numbers, and the greeting uses your first name.'],
   ['Sturdier logging', 'A typo can’t log 99,999 kg any more, and 57,5 on a comma keyboard saves as 57.5. Imports and backups skip broken rows instead of breaking the app, and long workout names fit on share cards.'],
   ['Party fixes', 'Joining a second party asks before you leave the first. Friends who were invited but never joined aren’t on your card or post, and can’t end up running the party.'],
   ['One post per party', 'When you train together, the feed shows one card for the whole party, with everyone’s final numbers. Tap under it to see each person’s own post. Friends who finish first, or only do bodyweight moves, stay on your team card.'],
@@ -1933,6 +1934,8 @@ const piOf = p => p.kind === 'stamp' && p.body && Array.isArray(p.body.pi) ? p.b
 const poWin = p => { const e = new Date(p.at).getTime(); return [+p.body.s0 || e - 3 * 36e5, e]; }; // workout start to post time
 function feedHTML(posts) {
   const used = new Set();
+  // one odd post from a friend's app must not blank the whole feed (break test, 9 Dec)
+  const postHTML = p => { try { return postOne(p); } catch (e) { reportError('post render', e && e.message); return ''; } };
   return posts.map(p => {
     if (used.has(p)) return ''; const pi = piOf(p); if (!pi) return postHTML(p);
     const [a0, a1] = poWin(p), g = posts.filter(q => { if (used.has(q) || !piOf(q) || !pi.includes(q.user_id) || !piOf(q).includes(p.user_id)) return false; const [b0, b1] = poWin(q); return a0 <= b1 && b0 <= a1; }); // same people, workouts that overlapped
@@ -1942,7 +1945,8 @@ function feedHTML(posts) {
     return `<div class="po-group">${postHTML(main)}<details class="po-also" data-po="${k}" ${PO_OPEN.has(k) ? 'open' : ''}><summary class="link"><span class="po-see">${lbl}</span><span class="po-hide">Hide</span></summary><div class="stack">${rest.map(postHTML).join('')}</div></details></div>`;
   }).join('');
 }
-function postHTML(p) {
+function postHTML(p) { return postOne(p); }
+function postOne(p) {
   const b = p.body || {}, mine = USER && p.user_id === USER.id, rc = p.reacts || {}, cm = p.comments || [], fr = (FRIENDS || []).find(f => f.id === p.user_id), t = fr ? (fr.card || {}).t : theme();
   const who = mine ? 'You' : p.n || 'Friend', story = p.kind === 'snap', said = p.kind === 'text';
   const left = Math.max(1, Math.round((new Date(p.at).getTime() + 864e5 - Date.now()) / 36e5));
@@ -1951,7 +1955,7 @@ function postHTML(p) {
   const nLifts = Array.isArray(b.ex) && b.ex.length ? b.ex.length : String(b.l || '').replace(/\D/g, '') || '—';
   const wk = p.kind === 'stamp' ? `<section class="po-wk"><div class="po-wk-h"><b>${esc(b.sp || 'Workout')}</b>${+b.pr > 0 ? `<span class="pill pr">${Math.floor(+b.pr)} PR${+b.pr > 1 ? 's' : ''}</span>` : ''}</div>
     <div class="po-stats${b.v ? '' : ' po-st2'}">${b.v ? `<div><span>Volume</span><b class="num">${esc(b.v)}</b></div>` : ''}<div><span>Time</span><b class="num">${esc(b.t || '—')}</b></div><div><span>Lifts</span><b class="num">${esc(String(nLifts))}</b></div></div>
-    ${Array.isArray(b.ex) && b.ex.length ? (() => { const L = b.ex.slice(0, 10), row = x => `<div><span>${esc(String(x[0] || ''))}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`;
+    ${Array.isArray(b.ex) && b.ex.length ? (() => { const L = b.ex.slice(0, 10).map(x => Array.isArray(x) ? x : [x]), row = x => `<div><span>${esc(String(x[0] || ''))}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`;
       // one Show lifts button, all lifts in one list (Job, 15 Nov: "see 3 more" split the list)
       return `<details class="po-dd" data-po="${esc(String(p.id))}" ${PO_OPEN.has(String(p.id)) ? 'open' : ''}><summary><span class="po-see">Show lifts</span><span class="po-hide">Hide lifts</span></summary><div class="po-lifts">${L.map(row).join('')}</div></details>`; })() : ''}
     ${Array.isArray(b.pt) && b.pt.length ? `<div class="po-team"><div class="po-team-h"><span>Trained as a team</span><b class="num">${esc(String(b.tv || ''))}</b></div><div class="po-lifts">${b.pt.slice(0, 6).map((x, i) => `<div><span>${esc(String(x[0] || who))}${i === 0 && b.pt.length > 1 ? ' <i class="pill pr">MVP</i>' : ''}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`).join('')}</div></div>` : ''}
@@ -2740,7 +2744,7 @@ function viewToday() {
   }).join('');
   const prs = past ? ix().prs.filter(x => x.date === t) : ix().prs.slice(-3).reverse();
   return `<div class="stack">
-  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}${myName() ? ', ' + esc(myName()) : ''}</h1></div>${bellBtn()}</div>`}
+  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}${myName() ? ', ' + esc(myName().split(' ')[0]) : ''}</h1></div>${bellBtn()}</div>`}
   ${A ? `<button class="tl card row between" data-a="resume" style="border-color:var(--text2)"><div><div class="eyebrow">In progress</div><h3 class="mt1">${esc(A.splitName)} · started ${hm(A.start)} · <span class="num" data-elapsed>${fmtDur(Date.now() - A.start)}</span></h3></div><span class="btn sm primary">Resume</span></button>` : ''}
   ${past ? `<div class="card"><div class="card-h"><span class="eyebrow">${ws === mondayOf(T) ? 'This week' : 'That week'}</span>${datePick(t)}</div>
     <div class="row between mt1"><div><span class="mid">${done}</span><span class="unit">/ ${p.weeklyTarget} workouts</span></div><span class="cap">week of ${esc(fmtDate(ws))}</span></div><div class="week">${strip}</div></div>` : ''}
@@ -4722,6 +4726,7 @@ function summaryHTML() {
   </div>`;
 }
 function saveWorkout() {
+  if (!A) return; // a double tap on Save: the first tap already saved it
   const d = summaryData(); if (!d.sets) return;
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
@@ -5746,7 +5751,7 @@ function openWeighIn(date, prompt) {
   let ticks = ''; for (let i = 0; i < n; i++) { const v = lo + i / 10; const m = i % 10 === 0; ticks += `<i class="${m ? 'm' : ''}">${m ? `<b>${Math.round(v)}</b>` : ''}</i>`; }
   const isToday = date === today();
   const sh = openSheet(`<div class="g4 stack">
-    <div><h2>${isToday ? 'Morning weigh-in' : 'Weight entry'}</h2>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}">`}</div>
+    <div><h2>${isToday ? 'Morning weigh-in' : 'Weight entry'}</h2>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}" max="${today()}">`}</div>
     <div class="row between"><button class="f22 icon-btn" data-wd="-1" aria-label="Decrease by 0.1" style="background:var(--surface)">−</button><div class="tc big" id="wi-val">${val.toFixed(1)}<span class="unit">${U()}</span></div><button class="f22 icon-btn" data-wd="1" aria-label="Increase by 0.1" style="background:var(--surface)">+</button></div>
     ${(() => { const l = weightList().filter(x => x.d < date).slice(-30), v = l.map(x => x.w); if (v.length < 2) return '';
       const mx = Math.max(...v), mn = Math.min(...v), last = l[l.length - 1];
@@ -5767,7 +5772,7 @@ function openWeighIn(date, prompt) {
       r.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = null; const i = Math.round(r.scrollLeft / 12); if (i !== lastI) { lastI = i; val = Math.round((lo + i / 10) * 10) / 10; show(); buzz(3); SOUNDS.tick(); } }); }, { passive: true });
       b.querySelectorAll('[data-wd]').forEach(x => x.onclick = () => { val = Math.round((val + 0.1 * x.dataset.wd) * 10) / 10; show(); scrollTo(true); });
       b.querySelector('#wi-save').onclick = () => {
-        const d = (b.querySelector('#wi-date') || {}).value || date;
+        const d = (b.querySelector('#wi-date') || {}).value || date; if (d > today()) return;
         const kg = Math.round(toKg(val) * 100) / 100;
         const prev = weightOn(addDays(d, -1));
         if (d !== date && S.weights[date] && ex) delete S.weights[date];
@@ -5840,7 +5845,7 @@ function openSteps(day) {
       b.querySelector('#st-date').onchange = ev => { const d = ev.target.value || t; n.value = S.steps[d] || ''; b.querySelector('#st-dl').textContent = d === t ? 'Today' : fmtDate(d); draw(); };
       b.querySelector('#st-save').onclick = () => {
         const d = b.querySelector('#st-date').value || t; const v = num();
-        if (isNaN(v)) { b.querySelector('#st-msg').textContent = 'Enter a number of steps.'; return; }
+        if (isNaN(v) || v > 200000 || d > t) { b.querySelector('#st-msg').textContent = 'Enter a number of steps.'; return; }
         S.steps[d] = v; persist('jd/steps'); closeSheet(sh); rerender(); toast(`${n0(v)} steps saved for ${fmtDate(d)}`);
       };
       b.querySelector('#st-import').onclick = () => {
@@ -7329,15 +7334,15 @@ const IN = {
   cmpDate: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value < today()) { NAV.stack[NAV.stack.length - 1].d = el.value; rerender(); } },
   viewDay: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value)) setViewDay(el.value); },
   spName: (el, live) => { const sp = splitById(el.dataset.id); const v = el.value.trim().slice(0, 40); if (!v) return; sp.name = v; Object.values(S.workouts).forEach(w => { if (w.splitId === sp.id) w.splitName = v; }); persist('jd/meta', ...(live ? [] : allPaths().filter(p => p.startsWith('months/')))); },
-  spEx: el => { const sp = splitById(el.dataset.id), e = sp.ex[+el.dataset.i], f = el.dataset.f; if (f === 'note') e.note = el.value; else { const v = parseInt(el.value, 10); if (!isNaN(v) && v >= 0) e[f] = v; if (e.repMax < e.repMin) e.repMax = e.repMin; } persist('jd/meta'); },
+  spEx: el => { const sp = splitById(el.dataset.id), e = sp.ex[+el.dataset.i], f = el.dataset.f; if (f === 'note') e.note = el.value.slice(0, 200); else { const v = parseInt(el.value, 10); if (v >= 1 && v <= (f === 'sets' ? 20 : 100)) e[f] = v; /* 9999 sets built 9999 rows (break test) */ if (e.repMax < e.repMin) e.repMax = e.repMin; } persist('jd/meta'); },
   profT: el => { const v = el.value.trim().slice(0, 30); if (v) { S.profile.name = v; persist('jd/meta'); } },
-  profW: el => { const v = parseFloat(el.value); S.profile.goalW = !isNaN(v) && v > 0 ? Math.round(toKg(v) * 100) / 100 : null; persist('jd/meta'); },
-  repR: el => { const r = (S.profile.repRange || [null, null]).slice(); r[+el.dataset.rr] = +el.value || null; const o = { lo: r[0], hi: r[1] }; fixRR(o, 'lo', 'hi'); S.profile.repRange = o.lo && o.hi ? [o.lo, o.hi] : o.lo || o.hi ? [o.lo, o.hi] : null; persist('jd/meta'); rerender(); },
+  profW: el => { const v = toKg(parseFloat(el.value)); S.profile.goalW = v > 20 && v < 700 ? Math.round(v * 100) / 100 : null; persist('jd/meta'); },
+  repR: el => { const r = (S.profile.repRange || [null, null]).slice(); r[+el.dataset.rr] = +el.value >= 1 && +el.value <= 100 ? Math.round(+el.value) : null; const o = { lo: r[0], hi: r[1] }; fixRR(o, 'lo', 'hi'); S.profile.repRange = o.lo && o.hi ? [o.lo, o.hi] : o.lo || o.hi ? [o.lo, o.hi] : null; persist('jd/meta'); rerender(); },
   remindBag: el => { if (!S.profile.remind) return; const v = el.value.trim().replace(/\s+/g, ' ').slice(0, 60); if (v) S.profile.remind.bag = v; else delete S.profile.remind.bag; persist('jd/meta'); toast(v ? 'Your bag list comes with the reminder.' : 'Bag list removed'); },
   remindAt: el => { if (!/^\d\d:\d\d$/.test(el.value) || !S.profile.remind) return; S.profile.remind.at = el.value; S.profile.remind.tz = myTz(); persist('jd/meta'); toast('Reminder moved to ' + hm12(el.value) + '.'); },
-  uniRest: el => { S.profile.uniRest = +el.value; persist('jd/meta'); },
-  prof: el => { const v = parseInt(el.value, 10); if (!isNaN(v) && v > 0) { S.profile[el.dataset.f] = v; persist('jd/meta'); } },
-  wkDate: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; if (!/^\d{4}-\d{2}-\d{2}$/.test(el.value)) return; const old = monthPath(w.date); w.date = el.value; if (old !== monthPath(w.date)) tomb(old, w.id); invalidate(); persist(old, monthPath(w.date)); rerender(); },
+  uniRest: el => { if (!(+el.value >= 0)) return; S.profile.uniRest = +el.value; persist('jd/meta'); },
+  prof: el => { const v = parseInt(el.value, 10); if (v > 0 && v <= 3600) { S.profile[el.dataset.f] = v; persist('jd/meta'); } },
+  wkDate: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; if (!/^\d{4}-\d{2}-\d{2}$/.test(el.value) || el.value > today()) return; const old = monthPath(w.date); w.date = el.value; if (old !== monthPath(w.date)) tomb(old, w.id); invalidate(); persist(old, monthPath(w.date)); rerender(); },
   wkDur: el => { const w = curWk(), m = parseInt(el.value, 10); if (!(m > 0 && m < 1440)) return; if (!w.start) w.start = parseYmd(w.date).getTime() + 18 * 36e5; w.end = w.start + m * 6e4; invalidate(); persist(monthPath(w.date)); },
   wkSplit: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const sp = splitById(el.value); w.splitId = sp.id; w.splitName = sp.name; invalidate(); persist(monthPath(w.date)); rerender(); },
   wkNote: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; w.note = el.value; persist(monthPath(w.date)); },
