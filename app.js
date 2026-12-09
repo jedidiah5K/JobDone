@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v245';
+const NEWS_ID = '2026-12-v246';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Tidier screens', 'Spacing and corners are more even on every page. The intro asks one thing per screen and only asks your name when you save your plan.'],
   ['Calmer parties', 'If you leave a party, a friend has to invite you again. Pop-ups and messages now wait their turn instead of piling up. Team cards fit everyone, up to six, in every theme, including friends who left partway.'],
   ['Start without an account', 'New people can try Job’s Done before making an account. Their log stays on the phone, and a free account later backs it up and moves everything over. The intro also asks about your goal and the reason behind it.'],
   ['Smoother parties', 'Training together is steadier. Turns match on both phones, long exercise names come through in full, a friend who finishes shows as finished, and a party ends with that workout instead of following you into the next one.'],
@@ -1867,7 +1868,7 @@ const frStreak = f => { const s = f.stat; return s && s.w >= addDays(mondayOf(fr
 const skLine = (w = '100%', h = 12) => `<i class="sk" style="width:${w};height:${h}px"></i>`;
 const skRows = n => Array.from({ length: n }, (_, i) => `<div class="sk-row"><i class="sk sk-dot"></i><span class="grow">${skLine(['55%', '42%', '64%'][i % 3])}${skLine('32%', 10)}</span></div>`).join('');
 const skCard = (n = 3) => `<div class="card" aria-busy="true" aria-label="Loading">${skLine('28%', 10)}${skRows(n)}</div>`;
-const skPost = () => `<div class="card" aria-busy="true" aria-label="Loading">${skRows(1)}<i class="sk" style="height:200px;margin-top:10px"></i></div>`;
+const skPost = () => `<div class="card" aria-busy="true" aria-label="Loading">${skRows(1)}<i class="sk" style="height:200px;margin-top:8px"></i></div>`;
 let FEED = null, FR_AT = 0; const NUDGED = {};
 // Tab taps reuse friends and feed for 2 minutes (each load is every friend's photo); pull-down and Refresh always reload.
 const frExpire = () => { if (Date.now() - FR_AT > 120e3) { FR_AT = Date.now(); FEED = null; if (!INBOX_ON) FRIENDS = null; } };
@@ -6534,10 +6535,10 @@ TEMPLATES.pplul.s = [...TEMPLATES.ppl.s, ...TEMPLATES.ul.s];
 // First sign-in for new people: a short, required intro (Job, 15 Oct). Home Screen first, then what Job’s Done does,
 // then the few things it needs: you, your goal, your experience, a look, a plan.
 let OB = null;
-const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'About you', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
+const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'Your weight', unit: 'Units', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
 // Nov 2026 (Job): open with the problem, ask, build the plan, and ask for the account last. Signed-in people (tester, an account with no data yet) skip the account step.
 const obNeedAccount = () => HOSTED && !USER && !DEMO;
-const obSteps = () => ['hook', 'gender', 'you', 'goal', 'why', 'days', 'exp', 'where', 'block', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
+const obSteps = () => ['hook', 'gender', 'goal', 'why', 'days', 'exp', 'where', 'block', 'unit', 'you', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
 let OB_STEPS = []; // set by renderWelcomePublic; moving from another app is part of the plan step
 const OB_BLOCK = { next: ['Not knowing what to do next', 'Every set shows the weight and reps to beat', 'Targets on every set'], progress: ['Not seeing progress', 'PRs and charts show each lift going up', 'PRs and charts for every lift'], habit: ['Showing up every week', 'A weekly goal, streaks and friends who see you train', 'A weekly goal and streaks'], start: ['Not sure where to start', 'A plan built for your days and experience', 'A plan you can start today'] };
 // The answers live on this phone until the account exists, so closing Safari halfway doesn't lose them.
@@ -6697,18 +6698,19 @@ function obBody(k) {
   }
   if (k === 'block') return `<h1 class="ob-t">What gets in the way most?</h1><p class="sec ob-s">Pick the one that sounds most like you.</p>
     <div class="tmpl">${Object.entries(OB_BLOCK).map(([b, [n, d]]) => `<button data-block="${b}" class="${OB.block === b ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
-  if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready${OB.name ? ', ' + esc(OB.name) : ''}. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
+  if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
+    <div class="field"><label for="ob-name">First name <span class="cap">(optional, friends see it)</span></label><input class="input" id="ob-name" maxlength="40" value="${esc(OB.name || '')}" autocomplete="given-name" autocapitalize="words"></div>
     <div class="field"><label for="ob-em">Email</label><input class="input" id="ob-em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(OB.email || '')}"></div>
     <div class="field"><label for="ob-pw">Password</label><div class="pw-wrap"><input class="input" id="ob-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye link" id="ob-eye" aria-label="Show password">Show</button></div></div>
     <label class="g2 row cap si-age"><input type="checkbox" id="ob-age" class="cbox"><span>I’m 13 or older and I agree to the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</span></label>
     <input id="ob-web" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
     <p class="m0 cap">You stay signed in. Two-step sign-in is optional in Me → Account.</p>`;
-  if (k === 'you') return `<h1 class="ob-t">About you</h1><p class="sec ob-s">Used for your progress charts. Only you can see it.</p>
-    <div class="field"><label for="ob-name">First name</label><input class="input" id="ob-name" maxlength="40" value="${esc(OB.name)}" placeholder="What should we call you?" autocomplete="given-name"></div>
-    <div class="field"><span class="lbl">Units</span><div class="seg"><button data-unit="kg" class="${OB.unit === 'kg' ? 'on' : ''}">kg</button><button data-unit="lb" class="${OB.unit === 'lb' ? 'on' : ''}">lb</button></div></div>
+  if (k === 'unit') return `<h1 class="ob-t">Kilos or pounds?</h1><p class="sec ob-s">For every weight you log. You can switch later in Me.</p>
+    <div class="tmpl">${[['kg', 'Kilograms', 'kg'], ['lb', 'Pounds', 'lb']].map(([u, n, d]) => `<button data-unit="${u}" class="${OB.unit === u ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
+  // Name and height moved out (Dec 2026 reel): name is asked with the account, height lives in Me.
+  if (k === 'you') return `<h1 class="ob-t">What do you weigh?</h1><p class="sec ob-s">Both optional. They start your body weight chart. Only you can see them.</p>
     <div class="grid2"><div class="field"><label for="ob-w">Weight today (${OB.unit})</label><input class="input num" id="ob-w" inputmode="decimal" value="${esc(OB.w)}" placeholder="Optional"></div>
-    <div class="field"><label for="ob-gw">Goal weight (${OB.unit})</label><input class="input num" id="ob-gw" inputmode="decimal" value="${esc(OB.gw)}" placeholder="Optional"></div></div>
-    <div class="field"><label for="ob-h">Height (cm)</label><input class="input num" id="ob-h" inputmode="decimal" value="${esc(OB.h)}" placeholder="Optional"></div>`;
+    <div class="field"><label for="ob-gw">Goal weight (${OB.unit})</label><input class="input num" id="ob-gw" inputmode="decimal" value="${esc(OB.gw)}" placeholder="Optional"></div></div>`;
   if (k === 'gender') return `<h1 class="ob-t">First, what’s your gender?</h1><p class="sec ob-s">Only you can see this.</p>
     <div class="tmpl">${OB_GENDER.map(([g, n]) => `<button data-gender="${g}" class="${OB.gender === g ? 'on' : ''}"><b>${n}</b></button>`).join('')}</div>`;
   if (k === 'why') { const g = (OB_GOALS[OB.goal] || OB_GOALS.muscle)[0].toLowerCase();
@@ -6792,7 +6794,7 @@ function renderWelcomePublic() {
     <div class="ob-body stack${OB.dir ? (OB.dir > 0 ? ' ob-in' : ' ob-in-back') : ''}" data-k="${k}"><div class="ob-eb">Step ${OB.step + 1} of ${OB_STEPS.length} · ${OB_NAMES[k]}</div>${obBody(k)}</div>
     <div class="ob-foot"><div class="ob-err cap" id="ob-err"></div><button class="mh52 f17 btn primary block" id="ob-next">${next}</button>${alt}</div></main>`;
   const q = x => $('#app').querySelector(x), qa = x => $('#app').querySelectorAll(x);
-  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; const n = f('#ob-name'); if (n != null) { OB.name = n; OB.w = f('#ob-w'); OB.gw = f('#ob-gw'); OB.h = f('#ob-h'); } };
+  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; for (const [id, key] of [['#ob-name', 'name'], ['#ob-w', 'w'], ['#ob-gw', 'gw']]) { const v = f(id); if (v != null) OB[key] = v; } };
   const go = d => { keep(); OB.step = Math.max(0, Math.min(OB_STEPS.length - 1, OB.step + d)); OB.dir = d; renderWelcomePublic(); OB.dir = 0; const sc = $('#screen'); if (sc) sc.scrollTop = 0;
     // Nov 2026: a short "building your plan" moment between the questions and the plan, the first time only.
     if (d > 0 && OB_STEPS[OB.step] === 'plan' && !OB.built) { OB.built = true; obBuilding(); } };
@@ -6806,7 +6808,7 @@ function renderWelcomePublic() {
   qa('[data-why]').forEach(b => b.onclick = () => { OB.why = b.dataset.why; renderWelcomePublic(); pickGo(); });
   qa('[data-try]').forEach(b => b.onclick = () => { OB.tried = (OB.tried || 0) + 1; try { SOUNDS.rest(); } catch (e) {} buzz(20); renderWelcomePublic(); });
   const ey = q('#ob-eye'); if (ey) ey.onclick = () => { const pw = q('#ob-pw'), show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; ey.textContent = show ? 'Hide' : 'Show'; ey.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
-  qa('[data-unit]').forEach(b => b.onclick = () => { keep(); OB.unit = b.dataset.unit; renderWelcomePublic(); });
+  qa('[data-unit]').forEach(b => b.onclick = () => { OB.unit = b.dataset.unit; renderWelcomePublic(); pickGo(); });
   qa('[data-goal]').forEach(b => b.onclick = () => { OB.goal = b.dataset.goal; if (OB.goal === 'strength' && OB.exp !== 'new') OB.exp = 'pro'; renderWelcomePublic(); pickGo(); });
   qa('[data-days]').forEach(b => b.onclick = () => { OB.days = +b.dataset.days; OB.plan = null; renderWelcomePublic(); pickGo(); });
   qa('[data-exp]').forEach(b => b.onclick = () => { OB.exp = b.dataset.exp; OB.plan = null; renderWelcomePublic(); pickGo(); });
@@ -6833,7 +6835,7 @@ function renderWelcomePublic() {
     if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
     if (k === 'why' && !OB.why) return err('Pick the one closest to your reason.');
     if (k === 'account') return obAccount(err);
-    if (k === 'you') { if (!OB.name) return err('Add your first name.'); const w = parseFloat(OB.w); if (OB.w && !(w > 20 && w < 700)) return err('That weight looks off. Fix it or leave it empty.'); }
+    if (k === 'you') { const w = parseFloat(OB.w); if (OB.w && !(w > 20 && w < 700)) return err('That weight looks off. Fix it or leave it empty.'); }
     if (!last) return go(1);
     obFinish();
   };
@@ -6842,7 +6844,7 @@ const pf0 = o => o.prefs || {};
 function obFinish() {
   S = freshState(); S.imported = true; S.profile.legacy = 0;
   const p = S.profile, num = x => { const v = parseFloat(x); return isNaN(v) ? null : v; };
-  p.name = OB.name.slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
+  p.name = (OB.name || '').slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
   const fresh = !!OB.ready; if (isStandalone() || fresh) p.a2hs = today(); p.block = OB.block || null;
   try { localStorage.removeItem('jd-ob'); } catch (e) {}
   if (fresh && pf0(OB).push && window.Notification && Notification.permission === 'granted') setTimeout(() => pushOn(), 1500);
