@@ -757,6 +757,18 @@ function toast(html, ms = 2600, undo) {
   document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), ms);
 }
 const SHEETS = [];
+// Messages nobody tapped for (a friend's invite, a reaction, someone leaving) wait until the screen is clear: no pop-up,
+// no other message, no tour or camera (Job, 9 Dec: pop-ups piling up). Only the newest waiting one is kept.
+const busy = () => SHEETS.length || document.querySelector('.toast, .cele, #tour, #composer, #cropper, .cam, .idv');
+let LATER = null;
+// A pop-up nobody asked for opens only once the screen is clear, instead of closing what's there (tries for ~40 s).
+const whenClear = (fn, wait = 700, k = 0) => setTimeout(() => { if (busy()) return k < 25 && whenClear(fn, 1500, k + 1); fn(); }, wait);
+function toastLater(html, ms = 3000) {
+  const first = !LATER; LATER = { html, ms, until: Date.now() + 20000 };
+  if (!first) return;
+  const tick = () => { const x = LATER; if (!x) return; if (Date.now() > x.until) { LATER = null; return; } if (busy()) return setTimeout(tick, 1200); LATER = null; toast(x.html, x.ms); };
+  tick();
+}
 // Screen readers: every on/off switch is named after the text in its row (22 Oct a11y pass), wherever it is drawn
 function nameSwitches(root) { root.querySelectorAll && root.querySelectorAll('[role="switch"]:not([aria-label])').forEach(b => { const r = b.closest('.xr, .row, label, li'); const g = r && r.querySelector('.grow'); const t = g ? (g.firstChild && g.firstChild.nodeType === 3 ? g.firstChild.textContent : g.textContent) : ''; if (t.trim()) b.setAttribute('aria-label', t.trim()); }); }
 try { new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) nameSwitches(n.parentNode || n); }))).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
@@ -1063,7 +1075,7 @@ function gymRefresh(force) {
     const [types, mine] = await Promise.all([
       GYM.types && GYM.types.length && !force ? GYM.types : SB.from('jobdone_equipment_types').select('key,name,nicknames,lifts,sort').order('sort').then(r => { if (r.error) throw r.error; return r.data; }),
       gymRpc('jobdone_gym_mine')]);
-    GYM.types = types; GYM.mine = mine;
+    GYM.types = types; GYM.mine = mine || []; // never null, or Today asks again on every redraw
     const c = gymCur(); if (c) GYM.eq = { ...(GYM.eq || {}), [c.gym_id]: await gymRpc('jobdone_gym_equipment_list', { g: c.gym_id }) };
     GYM.at = Date.now(); GYM.failAt = 0; gymSave();
   })().catch(() => { GYM.failAt = Date.now(); }).finally(() => { gymBusy = null; if (ready) rerender(); });
@@ -1346,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v242';
+const NEWS_ID = '2026-12-v245';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Calmer parties', 'If you leave a party, a friend has to invite you again. Pop-ups and messages now wait their turn instead of piling up. Team cards fit everyone, up to six, in every theme, including friends who left partway.'],
   ['Start without an account', 'New people can try Job’s Done before making an account. Their log stays on the phone, and a free account later backs it up and moves everything over. The intro also asks about your goal and the reason behind it.'],
   ['Smoother parties', 'Training together is steadier. Turns match on both phones, long exercise names come through in full, a friend who finishes shows as finished, and a party ends with that workout instead of following you into the next one.'],
   ['Cleaner share cards', 'Boulder cards sit straight with matching tape, less chalk and numbers that line up. On Summit, the team rows no longer bump into the stats above them.'],
@@ -1712,7 +1725,7 @@ async function atGymSet(on) {
 }
 function atGymAsk() {
   if (!atGymCan() || !A || A.practice || A.atGym) return;
-  setTimeout(() => { if (!A) return; confirmSheet({ title: 'Tell friends you’re at the gym?', body: esc(atGymWhere()) + '. It clears when you finish.', ok: 'Tell them', no: 'Not now', key: 'atGym', noToo: true, onOk: () => atGymSet(true) }); }, 700);
+  whenClear(() => { if (!A || A.atGym || A.view === 'summary') return; confirmSheet({ title: 'Tell friends you’re at the gym?', body: `They see “At ${esc(atGymWhere())}” until you finish.`, ok: 'Tell them', no: 'Not now', key: 'atGym', noToo: true, onOk: () => atGymSet(true) }); });
 }
 const atGymAgo = t => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
 let FRIENDS = null, REQS = null;
@@ -1763,11 +1776,11 @@ async function inboxPoll() {
   if (partyIds().length && Date.now() - STAT_AT > 5 * 6e4) statSync(); // still here: keeps the party alive through a long break
   const now = [];
   (REQS || []).filter(x => x.dir === 'in').forEach(x => now.push(['r' + x.id, `${x.n || 'Someone'} sent you a friend request`]));
-  if (GAME_ON) (FRIENDS || []).forEach(x => { const l = liveOf(x); if (l && lvParty(l).includes(USER.id) && !partyIds().includes(x.id)) now.push(['p' + x.id, `${((x.card || {}).n || 'A friend').split(' ')[0]} invited you to train together`]); });
+  if (GAME_ON) (FRIENDS || []).forEach(x => { const l = liveOf(x); if (l && lvParty(l).includes(USER.id) && !partyIds().includes(x.id) && !ptHidden(x.id, l)) now.push(['p' + x.id + (+l.pt || ''), `${((x.card || {}).n || 'A friend').split(' ')[0]} invited you to train together`]); });
   actNew().forEach(a => now.push([a.k, `${a.n || 'A friend'} ${a.kind === 'react' ? 'reacted to your workout' : 'commented on your workout'}`]));
   const fresh = INBOX_SEEN ? now.filter(([k]) => !INBOX_SEEN.has(k)) : [];
   INBOX_SEEN = new Set(now.map(([k]) => k));
-  if (fresh.length) toast(esc(fresh[0][1]) + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''), 4000);
+  if (fresh.length) toastLater(esc(fresh[0][1]) + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''), 4000);
   if (inboxSig() !== was) rerender(); // nothing new, no redraw
   if (A && partyIds().length) partyPrune();
   if (A && A.turns) turnWatch();
@@ -2281,7 +2294,7 @@ function snapMaybe() {
   if (!A.snapAt) A.snapAt = 3 + Math.floor(Math.random() * 6);
   const n = A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0); if (n < A.snapAt) return;
   A.snapAsked = true; persist('jd/active');
-  const ask = k => { if (!A) return; if (SHEETS.length || document.getElementById('composer')) return k < 40 && setTimeout(() => ask(k + 1), 3000); // a pop-up is open: try again shortly
+  const ask = k => { if (!A || A.view === 'summary') return; if (busy()) return k < 40 && setTimeout(() => ask(k + 1), 3000); // a pop-up is open: try again shortly
     confirmSheet({ title: 'Quick story?', body: 'Friends see it for 24 hours. You can turn this off in Friends.', ok: 'Take one', no: 'Not now', key: false, onOk: snapStart }); };
   setTimeout(() => ask(0), 2500);
 }
@@ -3663,6 +3676,8 @@ let PARTY_NEXT = (() => { try { const p = JSON.parse(localStorage.getItem('jd-pa
 let PARTY_HOST_NEXT = null; // who invited you, for the workout that's about to start
 function setPartyNext(list) { PARTY_NEXT = list; try { list ? localStorage.setItem('jd-party', JSON.stringify({ list, t: Date.now() })) : localStorage.removeItem('jd-party'); } catch (e) {} }
 const partyIds = () => A && Array.isArray(A.party) ? A.party.map(x => x.id) : [];
+// Everyone you trained with: the party now plus friends who left partway with sets logged (they're on the team card too)
+const partyAll = () => A ? [...(A.party || []), ...(A.gone || []).filter(g => g.s && !(A.party || []).some(p => p.id === g.id))] : [];
 const pName = f => ({ id: f.id, n: ((f.card || {}).n || 'Friend').split(' ')[0].slice(0, 20) });
 function mergeParty(a, b) { const out = [...(a || [])]; for (const x of b) if (!out.some(y => y.id === x.id) && (!USER || x.id !== USER.id)) out.push(x); return out.slice(0, PARTY_MAX); }
 function trainWith(f, also = [], host) {
@@ -3673,8 +3688,10 @@ function trainWith(f, also = [], host) {
   else { setPartyNext(mergeParty([], add)); PARTY_HOST_NEXT = host ? f.id : null; const sp = nextSplit(); startWorkout(xs.length ? null : sp ? sp.id : null); if (xs.length && SHEETS.length) closeSheet(); } // close the empty-workout exercise picker
   if (xs.length && canSwap) useHostWorkout(host, xs);
   else if (xs.length) toast('You’ve already logged sets, so you keep your own workout.');
+  if (A && !host) A.ptAt = Date.now(); // a fresh invite: shows again to someone who left earlier
   if (A) { touchA(); statSync(); openWk(); }
-  if (A && host && Array.isArray(host.ss)) setTimeout(() => syncAsk(f, host), 500);
+  if (A && host && Array.isArray(host.ss)) whenClear(() => A && A.view !== 'summary' && syncAsk(f, host), 1500);
+  if (A && A.gone) A.gone = A.gone.filter(g => !add.some(x => x.id === g.id));
   if (INBOX_ON) { clearTimeout(INBOX_T); INBOX_T = setTimeout(inboxPoll, 15000); }
   toast(host ? `Joined ${esc(add[0].n)}’s party` : `Training with ${esc(names)}. They can join from their app.`);
 }
@@ -3736,8 +3753,8 @@ function partyEvents() {
   for (const m of A.party) {
     const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); if (!l || !lvParty(l).includes(USER.id)) continue;
     const n = esc(String(m.n || 'Friend').split(' ')[0]);
-    const rx = l.rx; if (rx && rx.to === USER.id && fresh(+rx.at) && PT_SEEN[m.id + 'r'] !== +rx.at) { PT_SEEN[m.id + 'r'] = +rx.at; toast(`${n} sent you ${PT_RX.includes(rx.e) ? rx.e : '👊'}`); }
-    if (fresh(+l.sm) && PT_SEEN[m.id + 's'] !== +l.sm) { PT_SEEN[m.id + 's'] = +l.sm; buzz([60, 40, 60]); try { SOUNDS.rest(); } catch (e) {} toast(`${n} needs a spot`, 4000); } // last, so it wins over a reaction
+    const rx = l.rx; if (rx && rx.to === USER.id && fresh(+rx.at) && PT_SEEN[m.id + 'r'] !== +rx.at) { PT_SEEN[m.id + 'r'] = +rx.at; toastLater(`${n} sent you ${PT_RX.includes(rx.e) ? rx.e : '👊'}`); }
+    if (fresh(+l.sm) && PT_SEEN[m.id + 's'] !== +l.sm) { PT_SEEN[m.id + 's'] = +l.sm; buzz([60, 40, 60]); try { SOUNDS.rest(); } catch (e) {} toastLater(`${n} needs a spot`, 4000); } // last, so it wins over a reaction
   }
 }
 // Party streak (Job, 21 Nov): workouts together and weeks in a row with each friend, from your own history.
@@ -3749,8 +3766,9 @@ function partyStreak(id) {
 }
 // Party next to your totals on the finish page; their numbers are the last ones their phone sent.
 function partySum(d) {
-  if (!A || !A.party || !A.party.length) return '';
-  const rows = A.party.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
+  const P = partyAll();
+  if (!P.length) return '';
+  const rows = P.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
   if (!rows.length) return '';
   const both = [...new Set(A.ex.filter(e => e.sets.some(x => x.done)).map(e => baseName(e.name)))].filter(x => rows.some(r => r[3].includes(x.slice(0, 26))));
   const li = (n, v, c, id) => { const st = id ? partyStreak(id) : null; return `<div class="li"><div class="grow"><div class="t ell">${esc(n)}</div>${st && st.n > 1 ? `<div class="s cap">${st.n} workouts together${st.k > 1 ? ` · ${st.k} weeks in a row` : ''}</div>` : ''}</div><span class="num cap">${dvol(v)} ${U()} · ${plural(c, 'set')}</span></div>`; };
@@ -3776,7 +3794,7 @@ function liveStat() {
   const ti = myTurnInfo();
   const wk = e => e.sets.filter(s => s.t !== 'warm'), ss = xs.map(x => { const e = A.ex.find(y => baseName(y.name).slice(0, 26) === x); return e ? wk(e).length : 0; });
   const v = Math.round(A.ex.reduce((a, e) => a + exVol(e.sets.filter(s => s.done && s.t !== 'warm')), 0));
-  return { party: ids, with: ids[0], xs, ss, rs: A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''), sr: A.sameRest ? 1 : 0, wt: A.wait ? 1 : 0, pr: A.goFirst || 0, v, tt: A.turns ? 1 : 0, nr: A.turns && A.calm ? 1 : 0, h: A.partyHost || (USER && USER.id), cur: ti ? ti.cur : '', c: ti ? ti.c : 0, t: ti ? ti.t : 0, n: A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0), sp: String(A.splitName || '').slice(0, 30), ex: done ? baseName(done.e).slice(0, 30) : '', last: done ? setStr(done.s) : '', lw: done && done.s.w != null ? +done.s.w : null, re: REST && !REST.paused && REST.end > Date.now() ? Math.round(REST.end) : 0, sm: A.sm || 0, rx: A.rx || null, at: Date.now() };
+  return { party: ids, with: ids[0], xs, ss, rs: A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''), sr: A.sameRest ? 1 : 0, wt: A.wait ? 1 : 0, pr: A.goFirst || 0, v, tt: A.turns ? 1 : 0, nr: A.turns && A.calm ? 1 : 0, h: A.partyHost || (USER && USER.id), pt: A.ptAt || 0, cur: ti ? ti.cur : '', c: ti ? ti.c : 0, t: ti ? ti.t : 0, n: A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0), sp: String(A.splitName || '').slice(0, 30), ex: done ? baseName(done.e).slice(0, 30) : '', last: done ? setStr(done.s) : '', lw: done && done.s.w != null ? +done.s.w : null, re: REST && !REST.paused && REST.end > Date.now() ? Math.round(REST.end) : 0, sm: A.sm || 0, rx: A.rx || null, at: Date.now() };
 }
 // ---------- Taking turns (v181, Job 14 Nov) ----------
 // Everyone in the party with Taking turns on who is on the same lift goes in order: the host first, then the rest.
@@ -3815,7 +3833,7 @@ function turnWatch(ticked) {
   if (!ts || !ts.now) return;
   if (ts.mine && was && was.id !== USER.id && was.lift === ts.lift) {
     REST = null; try { SOUNDS.rest(); } catch (e) {}
-    if (!noRush()) { buzz([30, 60, 30]); toast(`Your turn · ${esc(ts.lift)}`); }
+    if (!noRush()) { buzz([30, 60, 30]); if (!(A && A.open)) toast(`Your turn · ${esc(ts.lift)}`); } // the bar at the bottom already says it
     if (A && A.open) renderWorkout();
   }
   if (ticked && !ts.mine && !noRush() && HOSTED && USER && !DEMO) gymRpc('jobdone_turn_ping', { p_to: ts.now.id }).catch(() => {}); // a push for a locked phone
@@ -3829,20 +3847,24 @@ function turnDock() {
   const ts = turnState(); if (!ts || ts.waiting || !ts.now) return '';
   const q = turnQueue(ts), me = ts.ppl.find(x => x.id === USER.id), setNo = me ? Math.min(me.c + 1, me.t) : 0;
   const after = q.slice(1).map(x => x.id === USER.id ? 'you' : esc(x.n));
-  return `<div class="pt-dock${ts.mine ? ' me' : ''}${REST ? ' up' : ''}" role="status"><span class="pt-av now big">${ts.mine ? 'You' : pInit(ts.now.n)}</span><span class="t"><b>${ts.mine ? 'Your turn' : esc(ts.now.n) + '’s turn'}</b><span class="cap">${noRush() ? 'No rush · ' : ''}${esc(ts.lift)}${ts.mine && me ? ` · set ${setNo} of ${me.t}` : ''}${after.length ? ' · then ' + after.join(', then ') : ''}</span></span>${ts.mine ? '' : `<button class="btn sm" data-a="turnSkip" data-id="${esc(ts.now.id)}">Skip</button>`}</div>`;
+  return `<div class="pt-dock${ts.mine ? ' me' : ''}${REST ? ' up' : ''}" role="status"><span class="pt-av now big">${ts.mine ? 'You' : pInit(ts.now.n)}</span><span class="t"><b>${ts.mine ? 'Your turn' : esc(ts.now.n) + '’s turn'}</b><span class="cap">${noRush() ? 'No rush · ' : ''}${esc(ts.lift)}${ts.mine && me ? ` · set ${setNo} of ${me.t}` : ''}${after.length ? ' · then ' + after.join(', ') : ''}</span></span>${ts.mine ? '' : `<button class="btn sm" data-a="turnSkip" data-id="${esc(ts.now.id)}">Skip</button>`}</div>`;
 }
 const liveOf = f => { const l = f && f.stat && f.stat.lv; return l && (l.party || l.with) && Date.now() - (+l.at || 0) < 45 * 6e4 ? l : null; };
 const lvParty = l => Array.isArray(l.party) ? l.party : [l.with];
+// Leaving a party (Job, 9 Dec): no Rejoin. Their invite stays hidden until they invite you again (stat.lv.pt moves on).
+const ptLeft = () => { try { return JSON.parse(localStorage.getItem('jd-ptleft') || '[]').filter(x => x && x.id); } catch (e) { return []; } };
+// Finishing or discarding counts as leaving: friends still training list you for a moment, and that isn't an invite.
+function ptLeave() { if (!A) return; const ids = [...partyIds(), ...(A.gone || []).map(g => g.id)]; if (!ids.length) return; const at = Date.now();
+  try { localStorage.setItem('jd-ptleft', JSON.stringify([...ptLeft().filter(x => !ids.includes(x.id)), ...ids.map(id => ({ id, at }))])); } catch (e) {} }
+const ptHidden = (id, l, left = ptLeft()) => left.some(x => x.id === id && x.at >= (+l.pt || 0));
 // Someone started a party with you in it and you haven't joined yet.
 function joinBanner() {
   if (!GAME_ON || !HOSTED || !USER || !Array.isArray(FRIENDS)) return '';
-  let left = []; try { left = JSON.parse(localStorage.getItem('jd-ptleft') || '[]'); } catch (e) {}
-  const still = left.filter(id => { const l = liveOf(FRIENDS.find(x => x.id === id)); return l && lvParty(l).includes(USER.id); }); // forget once their party ends
+  const left = ptLeft(), still = left.filter(x => { const l = liveOf(FRIENDS.find(f => f.id === x.id)); return l && lvParty(l).includes(USER.id); }); // forget once their party ends
   if (still.length !== left.length) try { localStorage.setItem('jd-ptleft', JSON.stringify(still)); } catch (e) {}
-  const mine = partyIds(), f = FRIENDS.find(x => { const l = liveOf(x); return l && lvParty(l).includes(USER.id) && !mine.includes(x.id); }); if (!f) return '';
+  const mine = partyIds(), f = FRIENDS.find(x => { const l = liveOf(x); return l && lvParty(l).includes(USER.id) && !mine.includes(x.id) && !ptHidden(x.id, l, still); }); if (!f) return '';
   const n = esc(((f.card || {}).n || 'A friend').split(' ')[0]), l = liveOf(f), size = lvParty(l).length + 1;
-  const was = still.includes(f.id);
-  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${was ? `You left ${n}’s party` : size > 2 ? `${n}’s party · ${size} people` : `${n} is training with you`}</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">${was ? 'Rejoin' : 'Join'}</button></div>`;
+  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${size > 2 ? `${n}’s party · ${size} people` : `${n} is training with you`}</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">Join</button></div>`;
 }
 // Party in the workout header (Job, 14 Nov): one small line of faces; tap it to open each friend's last set and the buttons.
 function partnerStrip() {
@@ -3885,15 +3907,16 @@ function partyAddSheet() {
 // Someone who joined and then left (Job, 15 Nov): their stat stops listing you, so drop them instead of showing them forever.
 function partyPrune() {
   if (!A || !Array.isArray(A.party) || !Array.isArray(FRIENDS)) return;
-  const gone = [], fin = [];
+  const gone = [], fin = [], came = [];
   A.party = A.party.filter(p => { const f = FRIENDS.find(x => x.id === p.id), l = liveOf(f), inIt = l && lvParty(l).includes(USER.id);
-    if (inIt) { p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); if (p.sp && (f.stat.tr || []).includes(p.sp)) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
-  const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && ((A.gone || []).some(g => g.id === f.id) || (A.pcodeUntil || 0) > Date.now()); });
-  if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toast(`${esc(pName(back[0]).n.split(' ')[0])} ${(A.gone || []).length || !A.pcodeUntil ? 'is back' : 'joined'}`); }
+    if (inIt) { if (!p.in) came.push(p.n || 'A friend'); p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); if (p.sp && (f.stat.tr || []).includes(p.sp)) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
+  const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && !(A.gone || []).some(g => g.id === f.id) && (A.pcodeUntil || 0) > Date.now(); }); // party code only: someone who left needs a new invite
+  if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toastLater(`${esc(pName(back[0]).n.split(' ')[0])} joined`); }
+  if (came.length && !gone.length) { touchA(); if (partyHostId() === USER.id) toastLater(`${esc(String(came[0]).split(' ')[0])}${came.length > 1 ? ` and ${came.length - 1} more` : ''} joined`); } // the host hears who's in
   if (!gone.length) return;
-  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...partyIds()].sort()[0]; if (A.partyHost === USER.id) toast('You’re running the party now'); } // the host left: lowest id takes over
+  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...partyIds()].sort()[0]; if (A.partyHost === USER.id) toastLater('You’re running the party now'); } // the host left: lowest id takes over
   if (!A.party.length) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; }
-  touchA(); statSync(); toast(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
+  touchA(); statSync(); toastLater(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
 }
 const NUDGE_AT = {};
 // Everything but Take turns lives here (Job, 15 Nov: too many buttons on top). Each row does its thing and closes the sheet.
@@ -4677,7 +4700,8 @@ function saveWorkout() {
   const d = summaryData(); if (!d.sets) return;
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
-  if (A.gym) w.gym = A.gym; if (A.party && A.party.length) { w.party = A.party.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
+  const P = partyAll();
+  if (A.gym) w.gym = A.gym; if (P.length) { w.party = P.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
   S.workouts[w.id] = w;
   if (A.practice) { PRACTICE_W = w.id; A = null; REST = null; invalidate(); NAV.tab = 'today'; NAV.stack = []; render(); return showRecap(w.id); }
   const sp = A.splitId && splitById(A.splitId);
@@ -4687,7 +4711,7 @@ function saveWorkout() {
     metaChanged = true;
   }
   if (A.atGym) atGymSet(false);
-  A = null; REST = null; invalidate();
+  ptLeave(); A = null; REST = null; invalidate();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   persist(monthPath(w.date), 'jd/active', ...(metaChanged ? ['jd/meta'] : []));
   NAV.tab = 'today'; NAV.stack = []; render();
@@ -4815,7 +4839,7 @@ function showRecap(id, fresh) {
   const d = recapData(id); if (!d.w) return;
   d.line = RC_LINE[id + theme()] || (RC_LINE[id + theme()] = doneLine(d.w));
   const old = document.getElementById('recap'); if (old) old.remove(); document.querySelectorAll('.toast').forEach(t => t.remove());
-  if (fresh) { const cb = comebackNote(d.w); if (cb) setTimeout(() => toast(cb, 3500), 1600); }
+  if (fresh) { const cb = comebackNote(d.w); if (cb) setTimeout(() => toastLater(cb, 3500), 1600); }
   const el = document.createElement('div'); el.id = 'recap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Workout recap');
   const pr = new Map(d.prs.map(p => [p.ex, p])), mx = d.musL.length ? d.musL[0][1] : 1;
   const h = d.w.ex.map(e => { const H = ix().hist[e.name] || [], k = H.findIndex(x => x.wid === d.w.id), p = k > 0 ? H[k - 1] : null, t = topSet(e.sets);
@@ -4968,9 +4992,10 @@ async function drawShare(d, o = shareOpts(d)) {
   const hotStat = s => s[2] === 'prs' && d.prs.length;
   lifts.splice(0, lifts.length, ...(o.lifts ? lifts.filter(r => !o.pick || o.pick.includes(r.name)) : []));
   if (team) { // team-up card: one row per person, top lifter marked
-    lifts.splice(0, lifts.length, ...team.rows.slice(0, 5).map((r, i) => ({ name: r.n, txt: `${dvol(r.v)} ${U()} · ${Math.round(r.v / team.tot * 100)}%`, pr: i === 0, tag: 'MVP', vol: r.v })));
-    const vi = stats.findIndex(x => x[2] === 'vol'); if (vi >= 0) stats[vi] = [dvol(team.tot), U() + ' as a team', 'vol']; }
-  const pw = (d.w.party || [])[0], date = fmtDate(d.w.date, { wd: true }) + (pw && !team ? ` · with ${String(pw.n || 'a friend').split(' ')[0]}${pw.v ? ` ${dvol(pw.v)} ${U()}` : ''}${d.w.party.length > 1 ? ` +${d.w.party.length - 1}` : ''}` : ''), split = d.w.splitName || 'Workout';
+    lifts.splice(0, lifts.length, ...team.rows.slice(0, 6).map((r, i) => ({ name: r.n, txt: `${dvol(r.v)} ${U()} · ${Math.round(r.v / team.tot * 100)}%`, pr: i === 0, tag: 'MVP', vol: r.v })));
+    const vi = stats.findIndex(x => x[2] === 'vol'); if (vi >= 0) stats[vi] = [dvol(team.tot), U() + ' as a team', 'vol'];
+    const si = stats.findIndex(x => x[2] === 'sets'), ts = (d.w.party || []).reduce((a, p) => a + (+p.s || 0), d.sets); if (si >= 0 && ts > d.sets) stats[si] = [String(ts), 'team sets', 'sets']; } // the same people as the kg next to it
+  const pw = (d.w.party || [])[0], date = fmtDate(d.w.date, { wd: true }) + (pw && !team ? ` · with ${String(pw.n || 'a friend').split(' ')[0]}${pw.v && d.w.party.length === 1 ? ` ${dvol(pw.v)} ${U()}` : ''}${d.w.party.length > 1 ? ` +${d.w.party.length - 1}` : ''}` : ''), split = d.w.splitName || 'Workout';
   const icon = HOSTED ? await img('icons/apple-touch-icon.png?v=7') : null;
   const mark = (x, y, col, s = 1) => { let x0 = x; if (icon) { g.save(); RR(x, y - 44 * s, 56 * s, 56 * s, 14 * s); g.clip(); g.drawImage(icon, x, y - 44 * s, 56 * s, 56 * s); g.restore(); x0 = x + 72 * s; } g.fillStyle = col; g.font = F(800, 32 * s); g.fillText(sp('Job’s Done', 0), x0, y); };
   let OY = (H - CH) / 2;
@@ -4991,8 +5016,8 @@ async function drawShare(d, o = shareOpts(d)) {
     [210, 140].forEach(r => { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); });
     g.beginPath(); g.moveTo(cx - 260, cy); g.lineTo(cx - 40, cy); g.moveTo(cx + 40, cy); g.lineTo(cx + 260, cy); g.moveTo(cx, cy - 260); g.lineTo(cx, cy - 40); g.moveTo(cx, cy + 40); g.lineTo(cx, cy + 260); g.stroke();
     g.fillStyle = 'rgba(224,48,60,.55)'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill(); g.restore();
-    g.fillStyle = RED; g.font = F(700, 26, MONO); g.fillText(sp(`DEBRIEF · FILE ${String(d.num).padStart(3, '0')} · ${date.toUpperCase()}`, 4), 72, 110);
-    g.textAlign = 'right'; g.fillStyle = DIM; g.fillText(sp('EYES ONLY', 4), W - 72, 110); g.textAlign = 'left';
+    g.fillStyle = RED; g.font = F(700, 26, MONO); const hd = sp(`DEBRIEF · FILE ${String(d.num).padStart(3, '0')} · ${date.toUpperCase()}`, 4); g.fillText(hd, 72, 110); const hw = g.measureText(hd).width;
+    g.textAlign = 'right'; g.fillStyle = DIM; if (72 + hw + 40 < W - 72 - g.measureText(sp('EYES ONLY', 4)).width) g.fillText(sp('EYES ONLY', 4), W - 72, 110); g.textAlign = 'left'; // a long line (training with friends) wins over the label
     g.fillStyle = '#fff'; g.font = F(900, 128); g.fillText(sp('MISSION', -2), 64, 270); g.fillText(sp('COMPLETE', -2), 64, 396);
     // red stamp
     g.save(); g.translate(78, 556); g.rotate(-.05); g.strokeStyle = RED; g.lineWidth = 6; RR(-10, -58, 400, 84, 10); g.stroke();
@@ -5002,15 +5027,16 @@ async function drawShare(d, o = shareOpts(d)) {
     let y = 680; const row = (a, b, hot) => { g.font = F(600, 28, MONO); g.fillStyle = DIM; g.fillText(sp(a, 3), 72, y); const aw = g.measureText(a).width;
       g.font = F(700, 38); g.letterSpacing = '0px'; const bw = g.measureText(b).width; g.fillStyle = 'rgba(255,255,255,.22)'; for (let x = 72 + aw + 24; x < W - 72 - bw - 20; x += 16) g.fillRect(x, y - 6, 6, 3);
       g.fillStyle = hot ? RED : '#fff'; g.textAlign = 'right'; g.fillText(b, W - 72, y + 2); g.textAlign = 'left'; y += 54; };
-    row('OPERATION', fit(split, 22)); stats.forEach(s => row(s[1].toUpperCase().replace(' LIFTED', ' MOVED'), s[0], hotStat(s)));
+    row('OPERATION', fit(split, 22)); stats.filter(s => !(team && s[2] === 'prs')).forEach(s => row(s[1].toUpperCase().replace(' LIFTED', ' MOVED'), s[0], hotStat(s))); // a team card: PRs are only yours, and the room goes to the team
     g.letterSpacing = '0px'; g.fillStyle = 'rgba(255,255,255,.85)'; g.font = `italic 600 32px ${SANS}`; y += 4 + (wrap(heavy, 72, y, W - 144, 42) - 1) * 42 + 30;
     if (lifts.length) { y += 26; g.fillStyle = RED; g.fillRect(72, y - 38, W - 144, 3); g.font = F(700, 26, MONO); g.fillText(sp(team ? 'OPERATIVES' : 'LIFTS', 4), 72, y + 8); y += 64;
-    for (const r of lifts.sort((a, b) => b.pr - a.pr).slice(0, 5)) {
-      if (y > CH - 120) break;
-      g.fillStyle = '#fff'; g.font = F(700, 36); g.fillText(sp(fit(r.name, 22), 0), 72, y);
-      g.textAlign = 'right'; g.font = F(700, 34, MONO); g.fillStyle = r.pr ? RED : 'rgba(255,255,255,.8)'; g.fillText(sp(fit(r.txt, 16), 0), W - (r.pr ? 230 : 72), y);
-      if (r.pr) { g.strokeStyle = RED; g.lineWidth = 3; RR(W - 214, y - 34, 142, 46, 6); g.stroke(); g.fillStyle = RED; g.font = F(800, 22, MONO); g.textAlign = 'center'; g.fillText(sp(r.tag ? 'TOP AGENT' : 'NEW RECORD', 1), W - 143, y - 3); }
-      g.textAlign = 'left'; y += 58;
+    const LS = lifts.sort((a, b) => b.pr - a.pr).slice(0, team ? 6 : 5), step = team ? Math.max(42, Math.min(58, (CH - 104 - y) / Math.max(1, LS.length - 1))) : 58, sm = step < 50; // everyone on the team fits
+    for (const r of LS) {
+      if (y > CH - (team ? 100 : 120)) break;
+      g.fillStyle = '#fff'; g.font = F(700, sm ? 31 : 36); g.fillText(sp(fit(r.name, 22), 0), 72, y);
+      g.textAlign = 'right'; g.font = F(700, sm ? 30 : 34, MONO); g.fillStyle = r.pr ? RED : 'rgba(255,255,255,.8)'; g.fillText(sp(fit(r.txt, 16), 0), W - (r.pr ? 230 : 72), y);
+      if (r.pr) { g.strokeStyle = RED; g.lineWidth = 3; RR(W - 214, y - (sm ? 31 : 34), 142, sm ? 40 : 46, 6); g.stroke(); g.fillStyle = RED; g.font = F(800, 22, MONO); g.textAlign = 'center'; g.fillText(sp(r.tag ? 'TOP AGENT' : 'NEW RECORD', 1), W - 143, y - 3); }
+      g.textAlign = 'left'; y += step;
     } } else if (FILL !== 'shrink') { y += 40; g.fillStyle = RED; g.fillRect(72, y - 38, W - 144, 3); fillIn(72, y + 8, W - 144, CH - 110 - y, { title: 'AREAS ENGAGED', ink: '#fff', dim: RED, bar: RED, track: 'rgba(255,255,255,.14)', mono: true }); }
     g.letterSpacing = '0px'; mark(72, CH - 56, 'rgba(255,255,255,.7)', .8);
     g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.6)'; g.font = F(600, 24, MONO); g.fillText(sp(('Recruiting · ' + APP_URL).toUpperCase(), 2), W - 72, CH - 62); g.textAlign = 'left'; g.restore();
@@ -5043,6 +5069,9 @@ async function drawShare(d, o = shareOpts(d)) {
     let y = hy + 160 + hn * 36 + 46;
     if (!lifts.length && FILL !== 'shrink') { g.fillStyle = 'rgba(13,26,69,.85)'; RR(56, y - 56, W - 112, CH - 110 - (y - 56), 16); g.fill(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
       fillIn(92, y - 6, W - 184, CH - 150 - y, { title: 'POWERS USED', ink: '#fff', dim: '#FFD21F', bar: RED, track: 'rgba(255,255,255,.16)' }); }
+    if (team && lifts.length > 3) { const cw2 = (W - 128) / 2; lifts.slice(0, 6).forEach((r, i) => { const x = 56 + (i % 2) * (cw2 + 16), yy = y + Math.floor(i / 2) * 78; // 4+ people: two per row
+      g.letterSpacing = '0px'; g.fillStyle = 'rgba(13,26,69,.85)'; RR(x, yy - 50, cw2, 72, 12); g.fill(); g.strokeStyle = r.pr ? RED : 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#fff'; g.font = F(700, 30); g.fillText(fit(r.name, 10), x + 26, yy); g.textAlign = 'right'; g.font = F(800, 30); g.fillStyle = r.pr ? '#FFD21F' : '#fff'; g.fillText((r.pr ? 'MVP  ' : '') + r.txt.split(' · ')[0], x + cw2 - 24, yy); g.textAlign = 'left'; }); lifts.length = 0; }
     for (const r of lifts.sort((a, b) => b.pr - a.pr).slice(0, 3)) {
       g.letterSpacing = '0px'; g.fillStyle = 'rgba(13,26,69,.85)'; RR(56, y - 50, W - 112, 72, 12); g.fill(); g.strokeStyle = r.pr ? RED : 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
       g.fillStyle = '#fff'; g.font = F(700, 34); g.fillText(fit(r.name, 24), 88, y); g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 18), W - (r.pr ? 180 : 88), y);
@@ -5083,6 +5112,9 @@ async function drawShare(d, o = shareOpts(d)) {
     // waypoints
     g.letterSpacing = '0px'; let y = stats.length ? 1066 : 900; g.font = F(700, 30); // y is the top of the next box
     if (!lifts.length && FILL !== 'shrink') { g.fillStyle = CARD; RR(px, y, pw, CH - 60 - y, 28); g.fill(); fillIn(px + 36, y + 52, pw - 72, CH - 152 - y, { title: 'TERRAIN COVERED', ink: INK, dim: INK2, bar: night ? '#9CC4E8' : '#1F7A99', track: night ? 'rgba(255,255,255,.15)' : 'rgba(18,48,74,.12)' }); }
+    if (team && lifts.length > 3) { const cw2 = (pw - 16) / 2; lifts.slice(0, 6).forEach((r, i) => { const x = px + (i % 2) * (cw2 + 16), yy = y + Math.floor(i / 2) * 76; // 4+ people: two per row, same space as three rows
+      g.fillStyle = CARD; RR(x, yy, cw2, 60, 20); g.fill(); g.fillStyle = INK; g.font = F(700, 28); g.fillText(fit(r.name, 10), x + 28, yy + 40);
+      g.textAlign = 'right'; g.font = F(800, 28); g.fillText((r.pr ? 'MVP  ' : '') + r.txt.split(' · ')[0], x + cw2 - 24, yy + 40); g.textAlign = 'left'; }); lifts.length = 0; }
     lifts.slice(0, 3).forEach((r, i) => { g.fillStyle = CARD; RR(px, y, pw, 60, 20); g.fill(); g.fillStyle = INK; g.font = F(800, 24); g.beginPath(); g.arc(px + 40, y + 30, 18, 0, 7); g.fill();
       g.fillStyle = night ? '#0E1828' : '#fff'; g.textAlign = 'center'; g.fillText(String(i + 1), px + 40, y + 39); g.textAlign = 'left'; g.fillStyle = INK; g.font = F(700, 30); g.fillText(fit(r.name, 26), px + 76, y + 41);
       g.textAlign = 'right'; g.font = F(800, 30); g.fillText((r.pr ? (r.tag || 'PR') + '  ' : '') + fit(r.txt, 18), px + pw - 32, y + 41); g.textAlign = 'left'; y += 76; });
@@ -5141,10 +5173,11 @@ async function drawShare(d, o = shareOpts(d)) {
       g.fillStyle = INK; g.textAlign = 'center'; g.letterSpacing = '0px'; g.font = F(900, a.length > 6 ? 34 : 46); g.fillText(a, x, y + 10); g.fillStyle = INK2; g.font = F(800, 20); g.fillText(sp(b.toUpperCase(), 1), x, y + 112); g.textAlign = 'left'; });
     y += stats.length ? 180 : 40; g.letterSpacing = '0px'; g.fillStyle = PUR; g.font = `italic 700 32px ${SANS}`; y += (wrap(heavy, L, y, TW - 120, 42) - 1) * 42 + 70; if (lifts.length) { g.fillStyle = INK2; g.font = F(800, 24); g.fillText(sp(team ? 'THE CREW' : 'PROBLEMS SENT', 4), L, y); } else fillIn(L, y, TW - 120, TH / 2 - 40 - y, { title: 'MUSCLES ON THE WALL', ink: INK, dim: INK2, bar: PUR, track: 'rgba(108,63,214,.14)' }); y += 64;
     const VR = TW / 2 - (lifts.some(r => r.pr) ? 170 : 60); // every number ends on the same line
-    lifts.sort((a, b) => b.pr - a.pr).slice(0, 5).forEach((r, i) => { hold(L + 18, y - 12, 20, HOLDS[i % HOLDS.length], i + 2); g.letterSpacing = '0px'; g.fillStyle = INK; g.font = F(700, 34); g.fillText(fit(r.name, 22), L + 56, y);
+    const step = lifts.length > 5 ? 56 : 66; // a full party of 6 still fits on the tag
+    lifts.sort((a, b) => b.pr - a.pr).slice(0, team ? 6 : 5).forEach((r, i) => { hold(L + 18, y - 12, 20, HOLDS[i % HOLDS.length], i + 2); g.letterSpacing = '0px'; g.fillStyle = INK; g.font = F(700, 34); g.fillText(fit(r.name, 22), L + 56, y);
       g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 16), VR, y);
       if (r.pr) { g.fillStyle = MUS; RR(TW / 2 - 150, y - 36, 90, 48, 24); g.fill(); g.fillStyle = INK; g.font = F(900, 24); g.textAlign = 'center'; g.fillText(r.tag || 'PR', TW / 2 - 105, y - 4); }
-      g.textAlign = 'left'; y += 66; });
+      g.textAlign = 'left'; y += step; });
     g.restore(); g.letterSpacing = '0px';
     mark(80, H - OY - 34, INK, .7); // bottom of the picture, also on a Story
     g.fillStyle = INK; g.font = F(700, 23); g.textAlign = 'right'; g.fillText(`${INVITE.climb} at ${APP_URL}`, W - 84, H - OY - 40); g.textAlign = 'left'; g.restore();
@@ -7123,7 +7156,7 @@ const ACT = {
   setup: el => openSetup(el.dataset.name),
   wkAddEx: () => pickExercise(name => { A.ex.push(newExEntry(eqPref(name))); touchA(); const b = $('#wk .wk-body'); if (b) setTimeout(() => b.scrollTo({ top: b.scrollHeight, behavior: smooth() }), 50); }, { split: A && A.splitName }),
   // Undo instead of "Are you sure?" (Job, 4 Nov)
-  wkDiscard: () => { const was = A; if (A && A.atGym) atGymSet(false); A = null; REST = null; persist('jd/active'); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } render(); toast('Workout discarded', 6000, () => { if (A) return; A = was; persist('jd/active'); render(); openWk(); }); },
+  wkDiscard: () => { const was = A; if (A && A.atGym) atGymSet(false); ptLeave(); A = null; REST = null; persist('jd/active'); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } render(); toast('Workout discarded', 6000, () => { if (A) return; A = was; persist('jd/active'); render(); openWk(); }); },
   rest: el => { const d = +el.dataset.d; if (!REST) return; if (d === 0) REST = null; else { if (REST.paused) REST.left = Math.max(1, REST.left + d); else REST.end += d * 1000; REST.total = Math.max(REST.total + d, restLeft(), 1); } renderWorkout(); },
   restPause: () => { if (!REST) return; if (REST.paused) { REST.end = Date.now() + REST.left * 1000; REST.paused = false; } else { REST.left = restLeft(); REST.paused = true; } renderWorkout(); },
   soundSilent: el => { S.profile.soundSilent = !!el.dataset.k; persist('jd/meta'); if (!S.profile.soundSilent) { if (navigator.audioSession) try { navigator.audioSession.type = 'auto'; } catch (e) {} if (Sound.media) { try { Sound.media.pause(); } catch (e) {} Sound.media = null; } } Sound.unlock(); rerender(); },
@@ -7153,12 +7186,12 @@ const ACT = {
   idCard: () => { NAV.stack = [{ v: 'idcard' }]; render(); },
   rewards: () => { NAV.stack = [{ v: 'rewards' }]; render(); },
   idQR: () => qrSheet(),
-  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(JSON.parse(localStorage.getItem('jd-ptleft') || '[]').filter(x => x !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : []; trainWith(f, others, l); },
+  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(ptLeft().filter(x => x.id !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : []; trainWith(f, others, l); },
   partyFold: () => { if (!A) return; A.partyOpen = !A.partyOpen; touchA(); renderWorkout(); },
   noRush: () => { if (!A || !A.turns) return; A.calm = !A.calm; if (A.calm) REST = null; touchA(); statSync(); renderWorkout(); toast(A.calm ? 'No rush. No rest timer and no pings, just whose turn it is.' : 'No rush off'); },
   turnsToggle: () => { if (!A) return; A.turns = !A.turns; delete A.turnSkip; TURN_WAS = null; touchA(); statSync(); renderWorkout(); toast(A.turns ? 'Taking turns. Friends on the same lift go one after another.' : 'Turns off'); },
   turnSkip: el => { if (!A) return; const ts = turnState(); if (!ts || !ts.now || ts.now.id !== el.dataset.id) return; const k = A.turnSkip && A.turnSkip.cur === ts.lift ? A.turnSkip.k : {}; k[ts.now.id] = (k[ts.now.id] || 0) + 1; A.turnSkip = { cur: ts.lift, k }; touchA(); turnWatch(); renderWorkout(); },
-  partnerEnd: () => confirmSheet({ title: 'Leave the party?', body: 'Your sets stay in this workout. You can rejoin while they’re still training.', ok: 'Leave', danger: true, key: null, onOk: () => ACT.partnerLeave() }),
+  partnerEnd: () => confirmSheet({ title: 'Leave the party?', body: 'Your sets stay in this workout. To come back, someone in the party has to invite you again.', ok: 'Leave', danger: true, key: null, onOk: () => ACT.partnerLeave() }),
   sameRest: () => { if (!A) return; A.sameRest = !A.sameRest; touchA(); statSync(); renderWorkout(); toast(A.sameRest ? `Everyone rests ${fmtRest(A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''))}` : 'Everyone uses their own rest'); },
   waitMe: () => { if (!A) return; A.wait = !A.wait; touchA(); statSync(); renderWorkout(); toast(A.wait ? 'Turns skip you until you’re back' : 'You’re back in the turns'); },
   goFirst: () => { if (!A) return; A.goFirst = Date.now(); delete A.turnSkip; touchA(); statSync(); renderWorkout(); toast('You go first next set'); },
@@ -7170,7 +7203,7 @@ const ACT = {
   recoveryNew: () => confirmSheet({ title: 'Make a new recovery code?', body: 'Your old code stops working.', ok: 'Make new code', key: null, onOk: () => recoverySheet(false) }),
   spotMe: () => { if (!A || !partyIds().length) return; if (Date.now() - (A.sm || 0) < 30000) return toast('Asked already. Give them a moment.'); A.sm = Date.now(); touchA(); statSync(); toast('Asked your party for a spot'); },
   ptReact: el => { if (!A || !PT_RX.includes(el.dataset.k)) return; A.rx = { e: el.dataset.k, to: el.dataset.id, at: Date.now() }; touchA(); statSync(); toast(`Sent ${el.dataset.k}`); },
-  partnerLeave: () => { try { localStorage.setItem('jd-ptleft', JSON.stringify(partyIds())); } catch (e) {} if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; touchA(); statSync(); } setPartyNext(null); openWk(); toast('Training on your own'); },
+  partnerLeave: () => { ptLeave(); if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; touchA(); statSync(); } setPartyNext(null); openWk(); toast('Training on your own'); },
   partyAdd: () => partyAddSheet(),
   inbox: () => inboxSheet(),
   gymBoardOn: el => { S.profile.gymBoard = el.checked; persist('jd/meta'); statSync(); toast(el.checked ? 'Your name shows on your gym’s board' : 'You show as “A member”'); },

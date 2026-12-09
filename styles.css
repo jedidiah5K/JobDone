@@ -2603,3 +2603,6 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 .gs-card .grow { display: flex; flex-direction: column; gap: 2px; }
 /* iPhone (Job, 15 Pro Max, 8 Dec): iOS sometimes leaves a strip under the tab bar after switching apps or closing the keyboard; the bar's colour carries on below its edge so no other bar shows */
 #tabs::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; border-radius: 0; pointer-events: none; }
+/* One thing at a time (Job, 9 Dec): the tip card hides under any pop-up, and a message sits below the Update bar instead of on it */
+body:has(.sheet-wrap, #tour, #recap.in, #composer) #coach { display: none; }
+body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
