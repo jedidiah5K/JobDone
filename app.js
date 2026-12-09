@@ -764,6 +764,7 @@ try { new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if 
 // The open workout is saved locally, so reloading never loses sets. Checks again whenever the app comes back to the front.
 let SW_REG = null;
 function swRegister() {
+  if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) return; // the app ships its files; no offline worker needed
   if (SW_REG) return; const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(r => { SW_REG = r; document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 30 * 60 * 1000); }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) showUpdateBar(); });
@@ -7454,7 +7455,8 @@ function openDeleteAccount() {
 // ---------- Add to Home Screen guide (shown once after first sign-in, and in Me) ----------
 let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
-const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); // the store app (Capacitor): already installed, no service worker
+const isStandalone = () => NATIVE || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const devOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'ios';
 const A2HS_SHARE = '<svg class="a2-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
 const A2HS_ADD = '<svg class="a2-ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';

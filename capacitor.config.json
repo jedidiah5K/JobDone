@@ -1,0 +1,8 @@
+{
+  "appId": "app.jobsdone.tracker",
+  "appName": "Job's Done",
+  "webDir": "web",
+  "backgroundColor": "#0A0A0C",
+  "android": { "allowMixedContent": false },
+  "ios": { "contentInset": "never" }
+}

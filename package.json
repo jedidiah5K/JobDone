@@ -1,0 +1,19 @@
+{
+  "name": "jobdone",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Job's Done workout tracker: website in web/, phone apps via Capacitor in android/ and ios/",
+  "scripts": {
+    "build": "python build.py",
+    "cap:sync": "python build.py && npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/cli": "9.1.1",
+    "@capacitor/core": "9.1.1",
+    "@capacitor/ios": "9.1.1",
+    "esbuild": "0.23.1",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
+  }
+}
