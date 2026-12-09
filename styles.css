@@ -2614,3 +2614,9 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .me-ic { border-radius: var(--rin); }
 .xsw { border-radius: 999px; }
 .toast-undo { border-radius: var(--rin); }
+/* One team post (Job, 9 Dec): the rest of a party's posts open under the top one */
+.po-also > summary { list-style: none; cursor: pointer; text-align: center; padding: 8px 0 12px; font-weight: 600; }
+.po-also > summary::-webkit-details-marker { display: none; }
+.po-also[open] > summary { padding-bottom: 8px; }
+.po-also .po-hide, .po-also[open] .po-see { display: none; }
+.po-also[open] .po-hide { display: inline; }

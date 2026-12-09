@@ -12,4 +12,20 @@ assert.ok(/const P = partyAll\(\);\s*if \(A\.gym\) w\.gym = A\.gym; if \(P\.leng
 const t = rows({ party: P.map(({ id, n, v, s }) => ({ id, n, v, s })) }, 1000);
 assert.deepStrictEqual(t.rows.map(r => r.n), ['Sam', 'You', 'Mia'], 'host card lists Sam');
 assert.deepStrictEqual(all({ party: [], gone: [{ id: 'x', n: 'X' }] }), [], 'someone who left before a set is not on the card');
+
+// bodyweight-only friend (0 kg) stays, with sets
+const bw = rows({ party: [{ id: 'leo', n: 'Leo', v: 0, s: 9 }] }, 1000);
+assert.deepStrictEqual(bw.rows.map(r => [r.n, r.s]), [['You', 0], ['Leo', 9]], 'bodyweight friend shown');
+// a friend's finished numbers are read only for this party and only if they list you
+const pfOf = new Function('A', 'USER', line('const pfOf =') + '\n return pfOf;');
+const fr = at => ({ stat: { pf: { p: ['job', 'sam'], v: 4100, n: 15, at } } });
+assert.strictEqual(pfOf({ start: 100 }, { id: 'job' })(fr(200)).v, 4100, 'final numbers read');
+assert.strictEqual(pfOf({ start: 300 }, { id: 'job' })(fr(200)), null, 'from an earlier party: ignored');
+assert.strictEqual(pfOf({ start: 100 }, { id: 'mia' })(fr(200)), null, 'not in that party: ignored');
+// the feed folds a party's posts into one card, newest on top
+const feed = new Function('postHTML', 'USER', 'PO_OPEN', 'esc', src.slice(src.indexOf('const piOf ='), src.indexOf('function postHTML(p) {')) + '; return feedHTML;')(
+  p => `[${p.id}]`, { id: 'job' }, new Set(), x => x);
+const at = m => new Date(Date.UTC(2026, 11, 9, 10, m)).toISOString(), st = (id, u, m, pi) => ({ id, user_id: u, n: u, kind: 'stamp', at: at(m), body: pi ? { pi } : {} });
+const html = feed([st(3, 'job', 50, ['job', 'sam']), st(2, 'leo', 40), st(1, 'sam', 20, ['sam', 'job'])]);
+assert.ok(/^<div class="po-group">\[3\]<details[^>]*><summary[^>]*><span class="po-see">See sam’s post<\/span><span class="po-hide">Hide<\/span><\/summary><div class="stack">\[1\]<\/div><\/details><\/div>\[2\]$/.test(html), 'party posts folded: ' + html);
 console.log('party card check: ok');

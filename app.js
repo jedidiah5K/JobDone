@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v246';
+const NEWS_ID = '2026-12-v247';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['One post per party', 'When you train together, the feed shows one card for the whole party, with everyone’s final numbers. Tap under it to see each person’s own post. Friends who finish first, or only do bodyweight moves, stay on your team card.'],
   ['Tidier screens', 'Spacing and corners are more even on every page. The intro asks one thing per screen and only asks your name when you save your plan.'],
   ['Calmer parties', 'If you leave a party, a friend has to invite you again. Pop-ups and messages now wait their turn instead of piling up. Team cards fit everyone, up to six, in every theme, including friends who left partway.'],
   ['Start without an account', 'New people can try Job’s Done before making an account. Their log stays on the phone, and a free account later backs it up and moves everything over. The intro also asks about your goal and the reason behind it.'],
@@ -1810,7 +1811,8 @@ function myStat() {
   let k = 0, x = (per[m] || 0) >= goal ? m : addDays(m, -7); // this week counts once it's hit
   while ((per[x] || 0) >= goal || rw.has(x)) { if ((per[x] || 0) >= goal) k++; x = addDays(x, -7); }
   const s = { d: T, w: m, tr: ws.filter(w => w.date === T).map(w => String(w.splitName || 'Workout').slice(0, 30)).slice(0, 3), rest: S.profile.restDay === T ? 1 : 0, wd: per[m] || 0, wg: goal, k, o: -new Date().getTimezoneOffset() };
-  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const pf = S.profile.pf; if (pf && pf.d === T && Date.now() - pf.at < 6 * 36e5) s.pf = pf;
+  const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
 }
 let STAT_SENT = '';
 function statSync() {
@@ -1922,7 +1924,21 @@ const myFace = (cls = '') => face(S.profile.name || 'You', ID_PHOTO, theme(), cl
 const agoShort = t => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h'; };
 // Feed posts show 3 lifts and fold the rest, like Hevy (Job, 13 Nov) so one post doesn't fill the screen; open ones stay open when the feed redraws.
 const PO_OPEN = new Set();
-document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('po-dd')) d.open ? PO_OPEN.add(d.dataset.po) : PO_OPEN.delete(d.dataset.po); }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (d.classList && (d.classList.contains('po-dd') || d.classList.contains('po-also'))) d.open ? PO_OPEN.add(d.dataset.po) : PO_OPEN.delete(d.dataset.po); }, true);
+// One team post (Job, 9 Dec): a party's workout posts fold into one card. The last one posted is on top, since it has
+// everyone's final numbers; the others open underneath.
+const piOf = p => p.kind === 'stamp' && p.body && Array.isArray(p.body.pi) ? p.body.pi : null;
+function feedHTML(posts) {
+  const used = new Set();
+  return posts.map(p => {
+    if (used.has(p)) return ''; const pi = piOf(p); if (!pi) return postHTML(p);
+    const t = new Date(p.at).getTime(), g = posts.filter(q => !used.has(q) && piOf(q) && pi.includes(q.user_id) && piOf(q).includes(p.user_id) && Math.abs(new Date(q.at).getTime() - t) < 6 * 36e5);
+    g.forEach(q => used.add(q)); if (g.length < 2) return postHTML(p);
+    const main = g.slice().sort((a, b) => new Date(b.at) - new Date(a.at))[0], rest = g.filter(q => q !== main), k = 'g' + main.id;
+    const lbl = rest.length > 1 ? `See everyone’s posts (${rest.length})` : USER && rest[0].user_id === USER.id ? 'See your post' : `See ${esc(String(rest[0].n || 'Friend').split(' ')[0])}’s post`;
+    return `<div class="po-group">${postHTML(main)}<details class="po-also" data-po="${k}" ${PO_OPEN.has(k) ? 'open' : ''}><summary class="link"><span class="po-see">${lbl}</span><span class="po-hide">Hide</span></summary><div class="stack">${rest.map(postHTML).join('')}</div></details></div>`;
+  }).join('');
+}
 function postHTML(p) {
   const b = p.body || {}, mine = USER && p.user_id === USER.id, rc = p.reacts || {}, cm = p.comments || [], fr = (FRIENDS || []).find(f => f.id === p.user_id), t = fr ? (fr.card || {}).t : theme();
   const who = mine ? 'You' : p.n || 'Friend', story = p.kind === 'snap', said = p.kind === 'text';
@@ -1994,7 +2010,7 @@ function viewFriends() {
     ${inboxHTML()}
     ${list.length ? frFaces(list) : ''}
     ${HOSTED && USER && !DEMO && !SO().off ? `<div class="card fr-share">${myFace()}<button class="grow fr-say" data-a="textPost">Ask or share something</button><button class="fr-cam" data-a="snap" aria-label="Share a story" title="Share a story">${IC.cam}</button></div>` : ''}
-    ${FEED === undefined ? skPost() + skPost() : posts.length ? posts.map(postHTML).join('') : list.length ? '<div class="empty fr-empty">Nothing from the last 24 hours yet. Finish a workout and it shows up here.</div>' : frSwap()}
+    ${FEED === undefined ? skPost() + skPost() : posts.length ? feedHTML(posts) : list.length ? '<div class="empty fr-empty">Nothing from the last 24 hours yet. Finish a workout and it shows up here.</div>' : frSwap()}
   </div>`;
   return `${head}
     ${inboxHTML()}
@@ -2308,7 +2324,8 @@ function stampBody(id, o = {}) {
   const body = { w: String(id).slice(0, 40), th: theme(), sp: String(d.w.splitName || 'Workout').slice(0, 30), v: dvol(d.vol) + ' ' + U(), t: d.dur ? (m => m >= 60 ? Math.floor(m / 60) + ':' + pad2(m % 60) : fmtDur(d.dur))(Math.floor(d.dur / 6e4)) : '', l: plural(d.w.ex.length, 'lift'), pr: d.prs.length, h: String(d.heavy || '').slice(0, 90) };
   if (o.c) body.c = String(o.c).slice(0, 80);
   const noW = !!SO().noW; if (noW) { delete body.v; delete body.h; } // Show my weights off: just the workout
-  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), dvol(r.v) + ' ' + U()]); body.tv = dvol(tm.tot) + ' ' + U(); } // party post (Job, 21 Nov)
+  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), r.v ? dvol(r.v) + ' ' + U() : plural(r.s, 'set')]); body.tv = dvol(tm.tot) + ' ' + U(); }
+  if (d.w.party && d.w.party.length && USER) body.pi = [USER.id, ...d.w.party.map(x => x.id)].slice(0, 7); // lets the feed fold a party's posts into one // party post (Job, 21 Nov)
   if (o.ex) body.ex = d.w.ex.slice(0, 10).map(e => { const t = topSet(e.sets); return [String(e.name).slice(0, 32), t && !noW ? setStr(t) : '']; });
   return body;
 }
@@ -3852,6 +3869,7 @@ function turnDock() {
 }
 const liveOf = f => { const l = f && f.stat && f.stat.lv; return l && (l.party || l.with) && Date.now() - (+l.at || 0) < 45 * 6e4 ? l : null; };
 const lvParty = l => Array.isArray(l.party) ? l.party : [l.with];
+const pfOf = f => { const x = f && f.stat && f.stat.pf; return x && A && USER && Array.isArray(x.p) && x.p.includes(USER.id) && +x.at > (A.start || 0) ? x : null; }; // a friend's finished party numbers
 // Leaving a party (Job, 9 Dec): no Rejoin. Their invite stays hidden until they invite you again (stat.lv.pt moves on).
 const ptLeft = () => { try { return JSON.parse(localStorage.getItem('jd-ptleft') || '[]').filter(x => x && x.id); } catch (e) { return []; } };
 // Finishing or discarding counts as leaving: friends still training list you for a moment, and that isn't an invite.
@@ -3910,7 +3928,7 @@ function partyPrune() {
   if (!A || !Array.isArray(A.party) || !Array.isArray(FRIENDS)) return;
   const gone = [], fin = [], came = [];
   A.party = A.party.filter(p => { const f = FRIENDS.find(x => x.id === p.id), l = liveOf(f), inIt = l && lvParty(l).includes(USER.id);
-    if (inIt) { if (!p.in) came.push(p.n || 'A friend'); p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); if (p.sp && (f.stat.tr || []).includes(p.sp)) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
+    if (inIt) { if (!p.in) came.push(p.n || 'A friend'); p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } const pf = pfOf(f); if ((p.in || pf) && f && f.stat) { if (pf) { p.v = +pf.v || 0; p.s = +pf.n || 0; } gone.push(p.n || 'A friend'); if (pf || (p.sp && (f.stat.tr || []).includes(p.sp))) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
   const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && !(A.gone || []).some(g => g.id === f.id) && (A.pcodeUntil || 0) > Date.now(); }); // party code only: someone who left needs a new invite
   if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toastLater(`${esc(pName(back[0]).n.split(' ')[0])} joined`); }
   if (came.length && !gone.length) { touchA(); if (partyHostId() === USER.id) toastLater(`${esc(String(came[0]).split(' ')[0])}${came.length > 1 ? ` and ${came.length - 1} more` : ''} joined`); } // the host hears who's in
@@ -4702,11 +4720,13 @@ function saveWorkout() {
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
   const P = partyAll();
-  if (A.gym) w.gym = A.gym; if (P.length) { w.party = P.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
+  if (A.gym) w.gym = A.gym; if (P.length) { w.party = P.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), pf = !l && pfOf(f); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : pf ? { v: +pf.v || 0, s: +pf.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
   S.workouts[w.id] = w;
   if (A.practice) { PRACTICE_W = w.id; A = null; REST = null; invalidate(); NAV.tab = 'today'; NAV.stack = []; render(); return showRecap(w.id); }
   const sp = A.splitId && splitById(A.splitId);
   let metaChanged = false;
+  // Final numbers for the party (Job, 9 Dec): friends still training read these, even if their phone was locked.
+  if (P.length) { S.profile.pf = { d: w.date, at: Date.now(), p: [...new Set([A.partyHost || USER.id, ...P.map(m => m.id)])].slice(0, 7), v: Math.round(d.vol || 0), n: d.sets }; metaChanged = true; }
   if (sp && A.updSplit) {
     sp.ex = A.ex.map(e => sp.ex.find(x => x.name === e.name) || { name: e.name, sets: e.sets.length, repMin: 6, repMax: 10, rest: e.rest, note: '' });
     metaChanged = true;
@@ -4734,8 +4754,8 @@ function heavyLine(kg, k = theme()) {
 // Team totals for a party workout (Job, 21 Nov): you plus everyone whose numbers came back, biggest first.
 // shortcut: friends' volume is in their own unit; fine while everyone in a party uses the same one.
 function teamRows(w, vol) {
-  const P = ((w && w.party) || []).filter(p => +p.v > 0); if (!P.length) return null;
-  const rows = [{ n: 'You', v: vol }, ...P.map(p => ({ n: String(p.n || 'Friend').split(' ')[0], v: +p.v }))].sort((a, b) => b.v - a.v);
+  const P = ((w && w.party) || []).filter(p => +p.v > 0 || +p.s > 0); if (!P.length) return null; // bodyweight-only friends show their sets
+  const rows = [{ n: 'You', v: vol, s: (w.ex || []).reduce((a, e) => a + e.sets.filter(x => x.t !== 'warm').length, 0) }, ...P.map(p => ({ n: String(p.n || 'Friend').split(' ')[0], v: +p.v || 0, s: +p.s || 0 }))].sort((a, b) => b.v - a.v || b.s - a.s);
   return { rows, tot: rows.reduce((a, r) => a + r.v, 0) };
 }
 function recapData(id) {
@@ -4993,7 +5013,7 @@ async function drawShare(d, o = shareOpts(d)) {
   const hotStat = s => s[2] === 'prs' && d.prs.length;
   lifts.splice(0, lifts.length, ...(o.lifts ? lifts.filter(r => !o.pick || o.pick.includes(r.name)) : []));
   if (team) { // team-up card: one row per person, top lifter marked
-    lifts.splice(0, lifts.length, ...team.rows.slice(0, 6).map((r, i) => ({ name: r.n, txt: `${dvol(r.v)} ${U()} · ${Math.round(r.v / team.tot * 100)}%`, pr: i === 0, tag: 'MVP', vol: r.v })));
+    lifts.splice(0, lifts.length, ...team.rows.slice(0, 6).map((r, i) => ({ name: r.n, txt: r.v ? `${dvol(r.v)} ${U()} · ${Math.round(r.v / (team.tot || 1) * 100)}%` : plural(r.s, 'set'), pr: i === 0, tag: 'MVP', vol: r.v })));
     const vi = stats.findIndex(x => x[2] === 'vol'); if (vi >= 0) stats[vi] = [dvol(team.tot), U() + ' as a team', 'vol'];
     const si = stats.findIndex(x => x[2] === 'sets'), ts = (d.w.party || []).reduce((a, p) => a + (+p.s || 0), d.sets); if (si >= 0 && ts > d.sets) stats[si] = [String(ts), 'team sets', 'sets']; } // the same people as the kg next to it
   const pw = (d.w.party || [])[0], date = fmtDate(d.w.date, { wd: true }) + (pw && !team ? ` · with ${String(pw.n || 'a friend').split(' ')[0]}${pw.v && d.w.party.length === 1 ? ` ${dvol(pw.v)} ${U()}` : ''}${d.w.party.length > 1 ? ` +${d.w.party.length - 1}` : ''}` : ''), split = d.w.splitName || 'Workout';
