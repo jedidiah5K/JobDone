@@ -257,7 +257,7 @@ function lsSave(onlyA) {
     // Phone storage is full: drop the gym cache (the server has it) and try again, then at least keep the workout in progress.
     try { localStorage.removeItem('jd-gym'); put(); return; } catch (e2) {}
     try { localStorage.setItem(LS_KEY + ':a', JSON.stringify({ A: a })); } catch (e3) {}
-    if (!lsSave.warned) { lsSave.warned = true; toast('This phone is out of space for Job’s Done. Get signal so your sets reach your account.', 5000); reportError('localStorage full', LS_KEY); }
+    if (!lsSave.warned) { lsSave.warned = true; toast(isGuest() ? 'This phone is out of space for Job’s Done. Make a free account in Me so your log is backed up.' : 'This phone is out of space for Job’s Done. Get signal so your sets reach your account.', 5000); reportError('localStorage full', LS_KEY); }
   }
 }
 const dirty = new Set(), inflight = new Set();
@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v248';
+const NEWS_ID = '2026-12-v249';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Sturdier logging', 'A typo can’t log 99,999 kg any more, and 57,5 on a comma keyboard saves as 57.5. Imports and backups skip broken rows instead of breaking the app, and long workout names fit on share cards.'],
   ['Party fixes', 'Joining a second party asks before you leave the first. Friends who were invited but never joined aren’t on your card or post, and can’t end up running the party.'],
   ['One post per party', 'When you train together, the feed shows one card for the whole party, with everyone’s final numbers. Tap under it to see each person’s own post. Friends who finish first, or only do bodyweight moves, stay on your team card.'],
   ['Tidier screens', 'Spacing and corners are more even on every page. The intro asks one thing per screen and only asks your name when you save your plan.'],
@@ -2692,6 +2693,8 @@ function back() { NAV.stack.pop(); render(); }
 const backBtn = (label = 'Back') => `<button class="back" data-a="back" aria-label="Back to ${esc(label)}">${I.left}</button>`; // round arrow on every screen and theme (Job, 24 Nov)
 
 // ---------- Today ----------
+// The name is optional since v246: no name means no "Evening, " with a dangling comma.
+const myName = () => { const n = String(S.profile.name || '').trim(); return n === 'there' ? '' : n; };
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening'; }
 // The Today screen can show any past day (Job: tap a day and see it like a normal day). null = today.
 let VIEWDAY = null;
@@ -2737,7 +2740,7 @@ function viewToday() {
   }).join('');
   const prs = past ? ix().prs.filter(x => x.date === t) : ix().prs.slice(-3).reverse();
   return `<div class="stack">
-  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}, ${esc(p.name)}</h1></div>${bellBtn()}</div>`}
+  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}${myName() ? ', ' + esc(myName()) : ''}</h1></div>${bellBtn()}</div>`}
   ${A ? `<button class="tl card row between" data-a="resume" style="border-color:var(--text2)"><div><div class="eyebrow">In progress</div><h3 class="mt1">${esc(A.splitName)} · started ${hm(A.start)} · <span class="num" data-elapsed>${fmtDur(Date.now() - A.start)}</span></h3></div><span class="btn sm primary">Resume</span></button>` : ''}
   ${past ? `<div class="card"><div class="card-h"><span class="eyebrow">${ws === mondayOf(T) ? 'This week' : 'That week'}</span>${datePick(t)}</div>
     <div class="row between mt1"><div><span class="mid">${done}</span><span class="unit">/ ${p.weeklyTarget} workouts</span></div><span class="cap">week of ${esc(fmtDate(ws))}</span></div><div class="week">${strip}</div></div>` : ''}
@@ -3404,7 +3407,7 @@ function meParts() {
 function viewMe() {
   const p = S.profile, lw = latestWeight();
   const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
-  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(p.name)}</h1></div></div>
+  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(myName() || 'You')}</h1></div></div>
   ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
   ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
   ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
@@ -4709,7 +4712,7 @@ function summaryHTML() {
     <button class="back" data-a="sumBack" aria-label="Back to workout">${I.left}</button>
     <div><div class="eyebrow">Workout complete</div><h1>${esc(A.splitName)}</h1><button class="mt2 cap daychip" data-a="wkDay">${A.date ? esc(fmtDate(A.date, { wd: true })) : 'Today'} ▾ change day</button></div>
     <div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtDur((A.endAt || Date.now()) - A.start)}</b><span>time</span></div><div class="kpi"><b>${dvol(d.vol)}</b><span>${U()} volume</span></div><div class="kpi"><b>${d.sets}</b><span>sets</span></div><div class="kpi"><b class="${d.prs ? 'acc' : ''}">${d.prs}</b><span>PRs</span></div></div></div>
-    <div class="card sum-cmp"><div class="card-h"><span class="eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : `Your first ${esc(A.splitName)}`}</span></div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
+    <div class="card sum-cmp"><div class="card-h"><span class="eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : ix().ws.some(w => !w.skipped && w.splitName === A.splitName) ? 'This workout' : `Your first ${esc(A.splitName)}`}</span></div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
     ${partySum(d)}
     ${(() => { const lt = liftTimes(); return lt && lt.rows.length > 1 ? `<div class="card"><div class="card-h"><span class="eyebrow">Time per lift</span>${lt.rest ? `<span class="cap num">avg rest ${clock(lt.rest)}</span>` : ''}</div><div class="list">${lt.rows.map(([n, m]) => `<div class="li"><div class="grow t ell">${esc(n)}</div><span class="num cap">${m} min</span></div>`).join('')}</div></div>` : ''; })()}
     <div class="field"><label for="sum-note">Note</label><textarea class="input" id="sum-note" data-in="sumNote" placeholder="How did it go?">${esc(A.note || '')}</textarea></div>
@@ -4985,6 +4988,9 @@ async function drawShare(d, o = shareOpts(d)) {
   const cover = (i, x = 0, y = 0, w = W, h = H, ay = 0) => { if (!i) return; const iw = i.naturalWidth || 390, ih = i.naturalHeight || 844, s = Math.max(w / iw, h / ih); g.drawImage(i, x + (w - iw * s) / 2, y + (h - ih * s) * ay, iw * s, ih * s); };
   const cs = getComputedStyle(document.documentElement), tok = (k, f) => (cs.getPropertyValue(k).trim() || f);
   const fit = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  // by measured width, with the current font and letter spacing: a 40-letter split ran off the card (break test, 9 Dec)
+  const fitW = (t, mw) => { if (g.measureText(t).width <= mw) return t; while (t.length > 1 && g.measureText(t + '…').width > mw) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+  const fitPre = (pre, suf, mw) => fitW(pre, mw - g.measureText(suf).width) + suf;
   const RR = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   const sp = (t, ls) => { g.letterSpacing = ls + 'px'; return t; };
   const line = d.line || RC_LINE[d.w.id] || doneLine(d.w);
@@ -5084,7 +5090,7 @@ async function drawShare(d, o = shareOpts(d)) {
     g.letterSpacing = '0px'; g.font = F(800, 34); const cap = fit(line, 44), cw = g.measureText(cap).width + 56;
     g.save(); g.translate(72, 540); g.rotate(-.02); g.fillStyle = '#111'; g.fillRect(10, 10, cw, 74); g.fillStyle = '#FFD21F'; g.fillRect(0, 0, cw, 74); g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(0, 0, cw, 74);
     g.fillStyle = '#111'; g.font = F(800, 34); g.fillText(cap, 28, 49); g.restore();
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F(700, 28); g.fillText(sp(`${split.toUpperCase()} · SWING #${d.num} · ${date.toUpperCase()}`, 2), 72, 680);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F(700, 28); sp('', 2); g.fillText(fitPre(split.toUpperCase(), ` · SWING #${d.num} · ${date.toUpperCase()}`, W - 144), 72, 680);
     // stats as web cells
     const hex = (x, y, r) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); };
     const hy = lifts.length ? 830 : 900;
@@ -5118,7 +5124,7 @@ async function drawShare(d, o = shareOpts(d)) {
     g.letterSpacing = '0px'; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(/^summit reached/i.test(line) ? 'That ridge is behind you.' : line, 44), 70, 462);
     // elevation profile card
     const px = 56, py = 520, pw = W - 112, ph = 364; g.fillStyle = CARD; RR(px, py, pw, ph, 32); g.fill();
-    g.fillStyle = INK2; g.font = F(700, 24); g.fillText(sp(`${split.toUpperCase()} · ROUTE #${d.num} · ${date.toUpperCase()}`, 2), px + 36, py + 56); g.letterSpacing = '0px';
+    g.fillStyle = INK2; g.font = F(700, 24); sp('', 2); g.fillText(fitPre(split.toUpperCase(), ` · ROUTE #${d.num} · ${date.toUpperCase()}`, pw - 72), px + 36, py + 56); g.letterSpacing = '0px';
     g.fillStyle = INK; g.font = F(800, 36); wrap(heavy, px + 36, py + 112, pw - 170, 44);
     const pts = []; let cum = 0; const tot = Math.max(1, allLifts.reduce((a, r) => a + r.vol, 0));
     allLifts.forEach(r => { cum += r.vol; pts.push(cum / tot); });
@@ -5191,7 +5197,7 @@ async function drawShare(d, o = shareOpts(d)) {
     const hold = (x, y, r, col, seed = 1) => { g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (.93 + .07 * Math.abs(Math.sin(seed * 7 + i * 2.3))); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .9); } g.closePath(); g.fillStyle = col; g.fill(); };
     hold(TW / 2 - 150, y - 60, 92, MUS, 3); g.fillStyle = INK; g.font = F(900, 54); g.textAlign = 'center'; g.letterSpacing = '0px'; g.fillText('#' + d.num, TW / 2 - 150, y - 42); g.textAlign = 'left';
     y += 60; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(line, 40), L, y);
-    y += 70; g.font = F(800, 30); const tg = split.toUpperCase(), tw = g.measureText(tg).width + 48; g.fillStyle = PUR; RR(L, y - 40, tw, 58, 29); g.fill(); g.fillStyle = '#fff'; g.fillText(sp(tg, 2), L + 24, y - 2);
+    y += 70; g.font = F(800, 30); sp('', 2); const tg = fitW(split.toUpperCase(), TW / 2 - 60 - L - 48), tw = g.measureText(tg).width + 48; g.fillStyle = PUR; RR(L, y - 40, tw, 58, 29); g.fill(); g.fillStyle = '#fff'; g.fillText(sp(tg, 2), L + 24, y - 2);
     // stats on holds
     const HC = { time: '#E7E0F7', vol: '#DDEBF7', sets: '#E3F1E6', prs: '#FFF1CF' };
     if (stats.length) y += 120; stats.forEach(([a, b, key], i) => { const x = (i - (stats.length - 1) / 2) * 196; hold(x, y, 84, key === 'prs' && d.prs.length ? MUS : HC[key], i + 5);
@@ -5668,6 +5674,10 @@ function openPlates(target, onUse, o = {}) {
 }
 
 // ---------- keypad ----------
+// Sanity caps (Job, 9 Dec break test): 999999 × 999999 was saved as a PR and earned the 500-tonne badge.
+// Comma decimal keyboards ("57,5"): read as 57.5 everywhere instead of 57.
+document.addEventListener('input', e => { const t = e.target; if (t && t.inputMode === 'decimal' && t.value.includes(',')) t.value = t.value.replace(/,/g, '.'); }, true);
+const NUM_MAX = f => f === 'w' ? (U() === 'lb' ? 2200 : 1000) : 200;
 function openKeypad(ei, si, f) {
   const e = A.ex[ei], s = e.sets[si];
   let buf = null; // null = untouched
@@ -5708,7 +5718,7 @@ function openKeypad(ei, si, f) {
       b.onclick = ev => {
         const k = ev.target.closest('[data-k]'), qq = ev.target.closest('[data-q]'), kf = ev.target.closest('[data-kf]');
         if (kf) { commit(); closeSheet(sh); openKeypad(ei, si, kf.dataset.kf); return; }
-        if (qq) { const base = parseFloat(cur()) || 0; const nv = Math.max(0, base + parseFloat(qq.dataset.q)); buf = f === 'w' ? trim(nv) : String(Math.round(nv)); buzz(5); }
+        if (qq) { const base = parseFloat(cur()) || 0; const nv = Math.min(NUM_MAX(f), Math.max(0, base + parseFloat(qq.dataset.q))); buf = f === 'w' ? trim(nv) : String(Math.round(nv)); buzz(5); }
         else if (k) {
           const key = k.dataset.k;
           if (key === 'done') { closeSheet(sh); return; }
@@ -5716,7 +5726,7 @@ function openKeypad(ei, si, f) {
           // Next on kg goes to reps; Next on reps ticks the set (rest starts), as the tour says
           if (key === 'next') { commit(); closeSheet(sh); if (f === 'w') openKeypad(ei, si, 'r'); else if (e.sets[si] && !e.sets[si].done && e.sets[si].r) logSet(ei, si); return; }
           if (key === 'del') buf = (buf == null ? cur() : buf).slice(0, -1);
-          else { if (buf == null) buf = ''; if (key === '.' && (f === 'r' || buf.includes('.'))) return; if (buf.length < 6) buf += key; }
+          else { if (buf == null) buf = ''; if (key === '.' && (f === 'r' || buf.includes('.'))) return; if (buf.length < 6 && !(parseFloat(buf + key) > NUM_MAX(f))) buf += key; else buzz(20); } // a typo can't make a 99999 kg PR
         }
         show(); dialTo();
       };
@@ -6052,7 +6062,7 @@ function openExForm(name, o = {}) {
   const eqLbl = q => q === 'other' ? 'Other' : eqTxt(q) || q;
   const muChips = MU_GROUPS.map(([g, ms]) => `<div class="ef-g"><span class="cap">${g}</span><div class="chips wrap">${ms.map(m => `<button class="chip ${mu === m ? 'on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>`).join('');
   const sh = openSheet(`<div class="stack ef"><h2 class="exm-h">${known ? esc(name) : 'New exercise'}</h2>
-    ${known ? '' : `<div class="field"><label for="ef-n">Name</label><input class="input" id="ef-n" value="${esc(o.preset || name || '')}" placeholder="e.g. Cable Y Raise" autocomplete="off"></div><div id="ef-dupe"></div>`}
+    ${known ? '' : `<div class="field"><label for="ef-n">Name</label><input class="input" id="ef-n" maxlength="40" value="${esc(o.preset || name || '')}" placeholder="e.g. Cable Y Raise" autocomplete="off"></div><div id="ef-dupe"></div>`}
     ${lib ? `<div class="field"><span class="lbl">Muscle group</span><div class="chips wrap"><span class="chip on" aria-disabled="true">${esc(mu)}</span></div><p class="cap m0">Built-in lifts keep their muscle group.</p></div>`
       : `<div class="field"><span class="lbl">What does it work?</span><div id="ef-m" class="ef-mu">${muChips}</div></div>`}
     <div class="field"><span class="lbl">Equipment</span><div class="chips wrap" id="ef-e">${eqList.map(m => `<button class="chip ${eq === m ? 'on' : ''}" data-m="${m}">${esc(eqLbl(m))}</button>`).join('')}</div>${lib && eqList.length === 1 ? `<p class="cap m0">This lift only uses this equipment.</p>` : ''}</div>
@@ -6071,7 +6081,7 @@ function openExForm(name, o = {}) {
       const u = dupe.querySelector('#ef-use'); if (u) u.onclick = () => use(d); };
     if (nIn) { nIn.oninput = live; if (nIn.value) live(); setTimeout(() => nIn.focus(), 250); }
     b.querySelector('#ef-ok').onclick = () => {
-      const n = known ? name : (nIn.value || '').trim().replace(/\s+/g, ' ');
+      const n = known ? name : (nIn.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
       if (!n) { toast('Give it a name'); return; }
       // A name that's already in the list (Job, 5 Nov and 24 Nov): ask before making a duplicate
       if (!known && !o.typoOk) { const d = exDupe(n); if (d) { closeSheet(sh); return confirmSheet({ title: `Are you making ${d.name}?`, body: 'It’s already in the list, so you can pick it and keep one history.', ok: 'Use ' + d.name, no: 'Make “' + esc(n) + '”', key: false, onOk: () => use(d), onNo: () => openExForm('', { ...o, typoOk: true, preset: n, muscle: mu }) }); } }
@@ -6508,6 +6518,21 @@ function stateFromBackup(o) {
   const had = Object.keys(st.workouts).length;
   for (const [id, w] of Object.entries(st.workouts)) if (!okW(w)) delete st.workouts[id]; else if (!w.id) w.id = id;
   if (had && !Object.keys(st.workouts).length) return null; // another app's file: refuse it instead of replacing the log with nothing
+  // A hand-edited or damaged file: one null set or a split without lifts crashed every page (break test, 9 Dec).
+  const num = (v, max) => { v = v === null || v === '' ? NaN : +v; return v >= 0 && v <= max ? v : null; }, nm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 40);
+  const day = /^\d{4}-\d{2}-\d{2}$/, soon = addDays(today(), 1);
+  for (const [id, w] of Object.entries(st.workouts)) {
+    if (w.date > soon) { delete st.workouts[id]; continue; }
+    w.splitName = nm(w.splitName) || 'Workout';
+    w.ex = w.ex.map(e => ({ ...e, name: nm(e.name), sets: e.sets.filter(obj).map(s => ({ ...s, w: num(s.w, 1000), r: num(s.r, 200) })) })).filter(e => e.name);
+  }
+  st.splits = st.splits.filter(sp => obj(sp) && sp.id && Array.isArray(sp.ex)).map(sp => ({ ...sp, name: nm(sp.name) || 'Workout', ex: sp.ex.filter(e => obj(e) && nm(e.name)).map(e => ({ ...e, name: nm(e.name) })) }));
+  st.rotation = st.rotation.filter(id => st.splits.some(sp => sp.id === id));
+  for (const [d, v] of Object.entries(st.weights)) if (!day.test(d) || d > soon || !obj(v) || !(num(v.w, 700) > 0)) delete st.weights[d];
+  for (const [d, v] of Object.entries(st.steps)) if (!day.test(d) || d > soon || num(v, 200000) == null) delete st.steps[d];
+  if (st.profile.unit !== 'lb') st.profile.unit = 'kg';
+  const fp = freshState().profile; st.profile.name = nm(st.profile.name);
+  for (const [k, max] of [['stepGoal', 100000], ['weeklyTarget', 7], ['defaultRest', 1800], ['heightCm', 260]]) if (st.profile[k] != null && num(st.profile[k], max) == null) st.profile[k] = fp[k];
   // Owner-only extras (feedback inbox, lift renames, plates-only) stay with the owner's account, not whoever restores the file.
   if (!(S && S.profile && S.profile.owner)) { delete st.profile.owner; delete st.profile.legacy; }
   st.imported = true; return st;
@@ -6859,7 +6884,7 @@ function renderWelcomePublic() {
     if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
     if (k === 'why' && !OB.why) return err('Pick the one closest to your reason.');
     if (k === 'account') return obAccount(err);
-    if (k === 'you') { const w = parseFloat(OB.w); if (OB.w && !(w > 20 && w < 700)) return err('That weight looks off. Fix it or leave it empty.'); }
+    if (k === 'you') { const bad = x => { const v = parseFloat(x); return x && !(v > 20 && v < 700); }; if (bad(OB.w) || bad(OB.gw)) return err('That weight looks off. Fix it or leave it empty.'); }
     if (!last) return go(1);
     obFinish();
   };
@@ -6921,20 +6946,20 @@ function csvToWorkouts(text) {
   const map = {};
   for (const r of rows.slice(1)) {
     const raw = (r[c.date] || '').trim(), d = csvDate(raw);
-    if (!d) continue;
-    const sp = c.split >= 0 ? (r[c.split] || '').trim() || 'Workout' : 'Workout';
+    if (!d || d > addDays(today(), 1)) continue; // no date, or in the future (break test: 2099 went in)
+    const sp = c.split >= 0 ? (r[c.split] || '').trim().slice(0, 40) || 'Workout' : 'Workout';
     // Strong and Hevy give each workout's start time, so two "Push" sessions on one day stay two workouts.
     const key = d + '|' + sp + '|' + ((raw.match(/\d{1,2}:\d{2}(\s*[AP]M)?/i) || [''])[0]); const w = map[key] || (map[key] = { date: d, splitName: sp, ex: [], skipped: false });
-    const ex = (r[c.ex] || '').trim();
+    const ex = (r[c.ex] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!ex) { if (/skip/i.test(r[c.note] || '')) w.skipped = true; continue; }
     let e = w.ex[w.ex.length - 1]; if (!e || e.name !== ex) { e = { name: ex, note: '', sets: [] }; w.ex.push(e); }
     // Strong and Hevy export pounds in a separate column; set types come as warmup/dropset/failure (Hevy) or W/D/F (Strong).
     const wkg = plainLb ? NaN : parseFloat(r[c.w]), wlb = parseFloat(r[plainLb ? c.w : c.lb]), wt = !isNaN(wkg) ? wkg : isNaN(wlb) ? NaN : Math.round(wlb / LB * 4) / 4, rp = parseInt(r[c.r], 10);
     const ty = (r[c.t] || '').trim().toLowerCase(), t = /^(w|warm)/.test(ty) ? 'warm' : /^(d|drop)/.test(ty) ? 'drop' : /^(f|fail)/.test(ty) ? 'fail' : /^(rest|rp$)/.test(ty) ? 'rp' : /^cluster/.test(ty) ? 'cl' : 'work';
-    const rpe = parseFloat(r[c.rpe]); e.sets.push({ w: isNaN(wt) ? null : wt, r: isNaN(rp) ? null : rp, t, ...(rpe >= 6 && rpe <= 10 ? { rpe } : {}) });
+    const rpe = parseFloat(r[c.rpe]); e.sets.push({ w: wt >= 0 && wt <= 1000 ? wt : null, r: rp >= 0 && rp <= 200 ? rp : null, t, ...(rpe >= 6 && rpe <= 10 ? { rpe } : {}) });
     const nt = c.note >= 0 ? (r[c.note] || '').trim() : ''; if (nt && !e.note) e.note = nt;
   }
-  return { list: Object.values(map), lb: plainLb || (c.w < 0 && c.lb >= 0) };
+  return { list: Object.values(map).filter(w => w.ex.length || w.skipped), lb: plainLb || (c.w < 0 && c.lb >= 0) };
 }
 function importCSVFile(file) {
   const rd = new FileReader();
@@ -7303,7 +7328,7 @@ let tapEl = null, tapAt = 0;
 const IN = {
   cmpDate: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value < today()) { NAV.stack[NAV.stack.length - 1].d = el.value; rerender(); } },
   viewDay: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value)) setViewDay(el.value); },
-  spName: (el, live) => { const sp = splitById(el.dataset.id); const v = el.value.trim(); if (!v) return; sp.name = v; Object.values(S.workouts).forEach(w => { if (w.splitId === sp.id) w.splitName = v; }); persist('jd/meta', ...(live ? [] : allPaths().filter(p => p.startsWith('months/')))); },
+  spName: (el, live) => { const sp = splitById(el.dataset.id); const v = el.value.trim().slice(0, 40); if (!v) return; sp.name = v; Object.values(S.workouts).forEach(w => { if (w.splitId === sp.id) w.splitName = v; }); persist('jd/meta', ...(live ? [] : allPaths().filter(p => p.startsWith('months/')))); },
   spEx: el => { const sp = splitById(el.dataset.id), e = sp.ex[+el.dataset.i], f = el.dataset.f; if (f === 'note') e.note = el.value; else { const v = parseInt(el.value, 10); if (!isNaN(v) && v >= 0) e[f] = v; if (e.repMax < e.repMin) e.repMax = e.repMin; } persist('jd/meta'); },
   profT: el => { const v = el.value.trim().slice(0, 30); if (v) { S.profile.name = v; persist('jd/meta'); } },
   profW: el => { const v = parseFloat(el.value); S.profile.goalW = !isNaN(v) && v > 0 ? Math.round(toKg(v) * 100) / 100 : null; persist('jd/meta'); },
@@ -7316,7 +7341,7 @@ const IN = {
   wkDur: el => { const w = curWk(), m = parseInt(el.value, 10); if (!(m > 0 && m < 1440)) return; if (!w.start) w.start = parseYmd(w.date).getTime() + 18 * 36e5; w.end = w.start + m * 6e4; invalidate(); persist(monthPath(w.date)); },
   wkSplit: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const sp = splitById(el.value); w.splitId = sp.id; w.splitName = sp.name; invalidate(); persist(monthPath(w.date)); rerender(); },
   wkNote: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; w.note = el.value; persist(monthPath(w.date)); },
-  wsSet: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const s = w.ex[+el.dataset.e].sets[+el.dataset.s]; const v = parseFloat(el.value); if (el.dataset.f === 'w') s.w = isNaN(v) ? null : Math.round(toKg(v) * 1000) / 1000; else s.r = isNaN(v) ? null : Math.round(v); invalidate(); persist(monthPath(w.date)); },
+  wsSet: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const s = w.ex[+el.dataset.e].sets[+el.dataset.s]; const v0 = parseFloat(el.value), v = v0 >= 0 && v0 <= NUM_MAX(el.dataset.f) ? v0 : NaN; if (el.dataset.f === 'w') s.w = isNaN(v) ? null : Math.round(toKg(v) * 1000) / 1000; else s.r = isNaN(v) ? null : Math.round(v); invalidate(); persist(monthPath(w.date)); },
   sumNote: el => { A.note = el.value; A.touched = Date.now(); persist('jd/active'); },
   sumUpd: el => { A.updSplit = el.checked; },
   wlFile: el => { const f = el.files && el.files[0]; if (f) restoreFile(f, false); el.value = ''; },
@@ -7641,7 +7666,9 @@ function renderSignIn(stage = 'start', email = '', msg = '') {
     <div class="tc cap legal"><a href="about.html" target="_blank" rel="noopener">About</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a></div>
   </div></main>`;
   const shownAt = Date.now();
-  { const gb = $('#si-guest'); if (gb) gb.onclick = () => guestStart(); }
+  { const gb = $('#si-guest'); if (gb) gb.onclick = () => { if (guestStart()) return; // unreadable log on the phone: the button did nothing (break test, 9 Dec)
+    try { localStorage.setItem(GUEST_KEY + ':unread', localStorage.getItem(GUEST_KEY) || ''); localStorage.removeItem('jd-guest'); } catch (e) {}
+    toast('The log on this phone couldn’t be read. Start again, or sign in.', 4000); renderWelcomePublic(); }; }
   const m = (t, ok) => { const e = $('#si-msg'); e.textContent = t; e.style.color = ok ? 'var(--text2)' : 'var(--neg)'; };
   const emailOk = () => { const em = $('#si-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) { m('Enter your email address.'); return null; } return em; };
   // Typo in the email domain (gmial.com): one tap fixes it (5 Nov)
