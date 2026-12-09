@@ -11,7 +11,7 @@ const pick = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert
 const mem = {}; let full = false; const localStorage = { getItem: k => k in mem ? mem[k] : null, setItem: (k, v) => { if (full && String(v).length > 200) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
 const toasts = [];
 const env = new Function('localStorage', 'navigator', 'addEventListener', 'document', 'toasts', `
-  const clone = o => JSON.parse(JSON.stringify(o)), sleep = () => Promise.resolve(), toast = m => toasts.push(m), reportError = () => {}, renameLifts = () => false, invalidate = () => {}, DEMO = false, UI = {};
+  const clone = o => JSON.parse(JSON.stringify(o)), sleep = () => Promise.resolve(), toast = m => toasts.push(m), reportError = () => {}, renameLifts = () => false, invalidate = () => {}, DEMO = false, UI = {}, isGuest = () => false;
   let S = null, A = null, DB = null, IX = null, syncState = 'ok', LS_KEY = 'jobdone.v1';
   const freshState = () => ({ v: 1, profile: {}, splits: [], rotation: [], customEx: [], setup: {}, weights: {}, steps: {}, workouts: {}, imported: true, created: 1 });
   ${pick('// ---------- storage ----------', '// Lifts that were renamed')}
@@ -58,9 +58,10 @@ const env = new Function('localStorage', 'navigator', 'addEventListener', 'docum
   assert.strictEqual(env.lsLoad().A.id, 'live2', 'the workout in progress is kept when the phone is full');
 
   // CSV round trip
-  const csv = new Function('S', 'LB', 'ymd', 'sortW', pick('function parseCSV', 'function importCSVFile') + pick('function exportCSV', 'async function doExport') + '; return { exportCSV, csvToWorkouts };');
+  const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }, today = () => '2026-12-09';
+  const csv = new Function('S', 'LB', 'ymd', 'sortW', 'addDays', 'today', pick('function parseCSV', 'function importCSVFile') + pick('function exportCSV', 'async function doExport') + '; return { exportCSV, csvToWorkouts };');
   const w = { id: 'a', date: '2026-11-05', splitName: 'Legs', ex: [{ name: 'Leg Press', note: '', sets: [{ w: 40, r: 12, t: 'warm' }, { w: 100, r: 8, t: 'work' }, { w: 80, r: 10, t: 'drop' }] }] };
-  const f = csv({ workouts: { a: w } }, 2.20462, d => d.toISOString().slice(0, 10), () => 0);
+  const f = csv({ workouts: { a: w } }, 2.20462, d => d.toISOString().slice(0, 10), () => 0, addDays, today);
   assert.deepStrictEqual(f.csvToWorkouts(f.exportCSV()).list[0].ex[0].sets.map(s => s.t), ['warm', 'work', 'drop'], 'set types survive CSV export and import');
 
   // Hevy and Strong dates parse by hand (Safari's Date.parse rejects some), and two same-name workouts on a day stay two
@@ -77,7 +78,7 @@ const env = new Function('localStorage', 'navigator', 'addEventListener', 'docum
   assert.deepStrictEqual(Object.values(ulSt.workouts)[0].ex[0].sets.map(s => s.t), ['warm', 'work'], 'replacing from a CSV keeps warm-ups');
 
   // JSON backup
-  const sfb = new Function('freshState', 'S', pick('function stateFromBackup', 'function logFromCsvList') + '; return stateFromBackup;')(() => ({ profile: {}, splits: [], rotation: [], customEx: [], setup: {}, weights: {}, steps: {}, workouts: {} }), null);
+  const sfb = new Function('freshState', 'S', 'addDays', 'today', pick('function stateFromBackup', 'function logFromCsvList') + '; return stateFromBackup;')(() => ({ profile: {}, splits: [], rotation: [], customEx: [], setup: {}, weights: {}, steps: {}, workouts: {} }), null, addDays, today);
   const st = sfb({ workouts: {}, setup: { 'Leg Press': 'seat 5' }, meas: { '2026-11-01': { waist: 80 } } });
   assert.deepStrictEqual([st.setup, st.meas], [{ 'Leg Press': 'seat 5' }, { '2026-11-01': { waist: 80 } }], 'setup notes and measurements are restored');
   const bad = sfb({ workouts: { x: { date: '2024-01-04', exercises: [] } } });

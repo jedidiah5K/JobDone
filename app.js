@@ -257,7 +257,7 @@ function lsSave(onlyA) {
     // Phone storage is full: drop the gym cache (the server has it) and try again, then at least keep the workout in progress.
     try { localStorage.removeItem('jd-gym'); put(); return; } catch (e2) {}
     try { localStorage.setItem(LS_KEY + ':a', JSON.stringify({ A: a })); } catch (e3) {}
-    if (!lsSave.warned) { lsSave.warned = true; toast('This phone is out of space for Job’s Done. Get signal so your sets reach your account.', 5000); reportError('localStorage full', LS_KEY); }
+    if (!lsSave.warned) { lsSave.warned = true; toast(isGuest() ? 'This phone is out of space for Job’s Done. Make a free account in Me so your log is backed up.' : 'This phone is out of space for Job’s Done. Get signal so your sets reach your account.', 5000); reportError('localStorage full', LS_KEY); }
   }
 }
 const dirty = new Set(), inflight = new Set();
@@ -757,6 +757,18 @@ function toast(html, ms = 2600, undo) {
   document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), ms);
 }
 const SHEETS = [];
+// Messages nobody tapped for (a friend's invite, a reaction, someone leaving) wait until the screen is clear: no pop-up,
+// no other message, no tour or camera (Job, 9 Dec: pop-ups piling up). Only the newest waiting one is kept.
+const busy = () => SHEETS.length || document.querySelector('.toast, .cele, #tour, #composer, #cropper, .cam, .idv');
+let LATER = null;
+// A pop-up nobody asked for opens only once the screen is clear, instead of closing what's there (tries for ~40 s).
+const whenClear = (fn, wait = 700, k = 0) => setTimeout(() => { if (busy()) return k < 25 && whenClear(fn, 1500, k + 1); fn(); }, wait);
+function toastLater(html, ms = 3000) {
+  const first = !LATER; LATER = { html, ms, until: Date.now() + 20000 };
+  if (!first) return;
+  const tick = () => { const x = LATER; if (!x) return; if (Date.now() > x.until) { LATER = null; return; } if (busy()) return setTimeout(tick, 1200); LATER = null; toast(x.html, x.ms); };
+  tick();
+}
 // Screen readers: every on/off switch is named after the text in its row (22 Oct a11y pass), wherever it is drawn
 function nameSwitches(root) { root.querySelectorAll && root.querySelectorAll('[role="switch"]:not([aria-label])').forEach(b => { const r = b.closest('.xr, .row, label, li'); const g = r && r.querySelector('.grow'); const t = g ? (g.firstChild && g.firstChild.nodeType === 3 ? g.firstChild.textContent : g.textContent) : ''; if (t.trim()) b.setAttribute('aria-label', t.trim()); }); }
 try { new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) nameSwitches(n.parentNode || n); }))).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) {}
@@ -859,11 +871,11 @@ function maybeImportSplit() {
   try { sessionStorage.removeItem('jd-split'); } catch (e) {}
   let d; try { d = JSON.parse(fromB64u(tok)); } catch (e) { toast('That split link is broken.'); return false; }
   if (!d || typeof d.n !== 'string' || !Array.isArray(d.x) || !d.x.length) return false;
-  const name = d.n.slice(0, 40), clamp = (v, lo, hi, df) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : df;
-  const ex = d.x.slice(0, 30).filter(r => Array.isArray(r) && typeof r[0] === 'string').map(r => ({ name: r[0].slice(0, 60), sets: clamp(r[1], 1, 10, 3), repMin: clamp(r[2], 1, 50, 6), repMax: clamp(r[3], 1, 50, 10), rest: clamp(r[4], 15, 900, 120), note: '' }));
+  const name = d.n.replace(/\s+/g, ' ').trim().slice(0, 40) || 'Shared split', clamp = (v, lo, hi, df) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : df;
+  const ex = d.x.slice(0, 30).filter(r => Array.isArray(r) && typeof r[0] === 'string').filter(r => r[0].trim()).map(r => ({ name: r[0].replace(/\s+/g, ' ').trim().slice(0, 40), sets: clamp(r[1], 1, 10, 3), repMin: clamp(r[2], 1, 50, 6), repMax: clamp(r[3], 1, 50, 10), rest: clamp(r[4], 15, 900, 120), note: '' }));
   if (!ex.length) return false;
   const color = /^#[0-9a-fA-F]{6}$/.test(d.c) ? d.c : PALETTE[S.splits.length % PALETTE.length];
-  setTimeout(() => confirmSheet({ title: 'Add ' + name + ' to your splits?', body: 'Someone shared this split with you: ' + esc(ex.map(e => baseName(e.name)).join(', ')) + '.', ok: 'Add split', onOk: () => { const id = 'sp-' + uid(); S.splits.push({ id, name, color, archived: false, ex }); S.rotation.push(id); persist('jd/meta'); NAV.tab = 'splits'; NAV.stack = []; render(); toast(esc(name) + ' added to your splits'); } }), 400);
+  setTimeout(() => confirmSheet({ title: 'Add ' + name + ' to your splits?', body: 'Someone shared this split with you: ' + esc(ex.map(e => baseName(e.name)).join(', ')) + '.', ok: 'Add split', key: false, onOk: () => { const id = 'sp-' + uid(); S.splits.push({ id, name, color, archived: false, ex }); S.rotation.push(id); persist('jd/meta'); NAV.tab = 'splits'; NAV.stack = []; render(); toast(esc(name) + ' added to your splits'); } }), 400);
   return true;
 }
 // Routines by where you train (Job, 13 Nov, after Hevy's Explore tab): a tile with a line icon for each place.
@@ -1064,7 +1076,7 @@ function gymRefresh(force) {
     const [types, mine] = await Promise.all([
       GYM.types && GYM.types.length && !force ? GYM.types : SB.from('jobdone_equipment_types').select('key,name,nicknames,lifts,sort').order('sort').then(r => { if (r.error) throw r.error; return r.data; }),
       gymRpc('jobdone_gym_mine')]);
-    GYM.types = types; GYM.mine = mine;
+    GYM.types = types; GYM.mine = mine || []; // never null, or Today asks again on every redraw
     const c = gymCur(); if (c) GYM.eq = { ...(GYM.eq || {}), [c.gym_id]: await gymRpc('jobdone_gym_equipment_list', { g: c.gym_id }) };
     GYM.at = Date.now(); GYM.failAt = 0; gymSave();
   })().catch(() => { GYM.failAt = Date.now(); }).finally(() => { gymBusy = null; if (ready) rerender(); });
@@ -1347,9 +1359,15 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v242';
+const NEWS_ID = '2026-12-v250';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Fits small phones', 'On small screens with large text, the tick button, Progress tabs and Rewards stamps stay on screen. Split settings and step counts only take sensible numbers, and the greeting uses your first name.'],
+  ['Sturdier logging', 'A typo can’t log 99,999 kg any more, and 57,5 on a comma keyboard saves as 57.5. Imports and backups skip broken rows instead of breaking the app, and long workout names fit on share cards.'],
+  ['Party fixes', 'Joining a second party asks before you leave the first. Friends who were invited but never joined aren’t on your card or post, and can’t end up running the party.'],
+  ['One post per party', 'When you train together, the feed shows one card for the whole party, with everyone’s final numbers. Tap under it to see each person’s own post. Friends who finish first, or only do bodyweight moves, stay on your team card.'],
+  ['Tidier screens', 'Spacing and corners are more even on every page. The intro asks one thing per screen and only asks your name when you save your plan.'],
+  ['Calmer parties', 'If you leave a party, a friend has to invite you again. Pop-ups and messages now wait their turn instead of piling up. Team cards fit everyone, up to six, in every theme, including friends who left partway.'],
   ['Start without an account', 'New people can try Job’s Done before making an account. Their log stays on the phone, and a free account later backs it up and moves everything over. The intro also asks about your goal and the reason behind it.'],
   ['Smoother parties', 'Training together is steadier. Turns match on both phones, long exercise names come through in full, a friend who finishes shows as finished, and a party ends with that workout instead of following you into the next one.'],
   ['Cleaner share cards', 'Boulder cards sit straight with matching tape, less chalk and numbers that line up. On Summit, the team rows no longer bump into the stats above them.'],
@@ -1713,7 +1731,7 @@ async function atGymSet(on) {
 }
 function atGymAsk() {
   if (!atGymCan() || !A || A.practice || A.atGym) return;
-  setTimeout(() => { if (!A) return; confirmSheet({ title: 'Tell friends you’re at the gym?', body: esc(atGymWhere()) + '. It clears when you finish.', ok: 'Tell them', no: 'Not now', key: 'atGym', noToo: true, onOk: () => atGymSet(true) }); }, 700);
+  whenClear(() => { if (!A || A.atGym || A.view === 'summary') return; confirmSheet({ title: 'Tell friends you’re at the gym?', body: `They see “At ${esc(atGymWhere())}” until you finish.`, ok: 'Tell them', no: 'Not now', key: 'atGym', noToo: true, onOk: () => atGymSet(true) }); });
 }
 const atGymAgo = t => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
 let FRIENDS = null, REQS = null;
@@ -1764,11 +1782,11 @@ async function inboxPoll() {
   if (partyIds().length && Date.now() - STAT_AT > 5 * 6e4) statSync(); // still here: keeps the party alive through a long break
   const now = [];
   (REQS || []).filter(x => x.dir === 'in').forEach(x => now.push(['r' + x.id, `${x.n || 'Someone'} sent you a friend request`]));
-  if (GAME_ON) (FRIENDS || []).forEach(x => { const l = liveOf(x); if (l && lvParty(l).includes(USER.id) && !partyIds().includes(x.id)) now.push(['p' + x.id, `${((x.card || {}).n || 'A friend').split(' ')[0]} invited you to train together`]); });
+  if (GAME_ON) (FRIENDS || []).forEach(x => { const l = liveOf(x); if (l && lvParty(l).includes(USER.id) && !partyIds().includes(x.id) && !ptHidden(x.id, l)) now.push(['p' + x.id + (+l.pt || ''), `${((x.card || {}).n || 'A friend').split(' ')[0]} invited you to train together`]); });
   actNew().forEach(a => now.push([a.k, `${a.n || 'A friend'} ${a.kind === 'react' ? 'reacted to your workout' : 'commented on your workout'}`]));
   const fresh = INBOX_SEEN ? now.filter(([k]) => !INBOX_SEEN.has(k)) : [];
   INBOX_SEEN = new Set(now.map(([k]) => k));
-  if (fresh.length) toast(esc(fresh[0][1]) + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''), 4000);
+  if (fresh.length) toastLater(esc(fresh[0][1]) + (fresh.length > 1 ? ` and ${fresh.length - 1} more` : ''), 4000);
   if (inboxSig() !== was) rerender(); // nothing new, no redraw
   if (A && partyIds().length) partyPrune();
   if (A && A.turns) turnWatch();
@@ -1797,7 +1815,8 @@ function myStat() {
   let k = 0, x = (per[m] || 0) >= goal ? m : addDays(m, -7); // this week counts once it's hit
   while ((per[x] || 0) >= goal || rw.has(x)) { if ((per[x] || 0) >= goal) k++; x = addDays(x, -7); }
   const s = { d: T, w: m, tr: ws.filter(w => w.date === T).map(w => String(w.splitName || 'Workout').slice(0, 30)).slice(0, 3), rest: S.profile.restDay === T ? 1 : 0, wd: per[m] || 0, wg: goal, k, o: -new Date().getTimezoneOffset() };
-  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+  if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const pf = S.profile.pf; if (pf && pf.d === T && Date.now() - pf.at < 6 * 36e5) s.pf = pf;
+  const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; if (s.pf && JSON.stringify(s).length > 1300) delete s.pf; /* a live party gets every lift first */ while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
 }
 let STAT_SENT = '';
 function statSync() {
@@ -1855,7 +1874,7 @@ const frStreak = f => { const s = f.stat; return s && s.w >= addDays(mondayOf(fr
 const skLine = (w = '100%', h = 12) => `<i class="sk" style="width:${w};height:${h}px"></i>`;
 const skRows = n => Array.from({ length: n }, (_, i) => `<div class="sk-row"><i class="sk sk-dot"></i><span class="grow">${skLine(['55%', '42%', '64%'][i % 3])}${skLine('32%', 10)}</span></div>`).join('');
 const skCard = (n = 3) => `<div class="card" aria-busy="true" aria-label="Loading">${skLine('28%', 10)}${skRows(n)}</div>`;
-const skPost = () => `<div class="card" aria-busy="true" aria-label="Loading">${skRows(1)}<i class="sk" style="height:200px;margin-top:10px"></i></div>`;
+const skPost = () => `<div class="card" aria-busy="true" aria-label="Loading">${skRows(1)}<i class="sk" style="height:200px;margin-top:8px"></i></div>`;
 let FEED = null, FR_AT = 0; const NUDGED = {};
 // Tab taps reuse friends and feed for 2 minutes (each load is every friend's photo); pull-down and Refresh always reload.
 const frExpire = () => { if (Date.now() - FR_AT > 120e3) { FR_AT = Date.now(); FEED = null; if (!INBOX_ON) FRIENDS = null; } };
@@ -1903,14 +1922,32 @@ const IC = {
 };
 // A round face: their card photo, or their first letter on their theme colour.
 function face(name, photo, t, cls = '') {
-  return idPhotoOk(photo) ? `<img class="av ${cls}" alt="" src="${photo}">` : `<span class="av av-l ${cls}" style="--avc:${(ID_LOOK[ID_LEVELS[t] ? t : 'mono'] || ID_LOOK.mono).acc}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+  return idPhotoOk(photo) ? `<img class="av ${cls}" alt="" src="${photo}">` : `<span class="av av-l ${cls}" style="--avc:${(ID_LOOK[ID_LEVELS[t] ? t : 'mono'] || ID_LOOK.mono).acc}">${pInit(name)}</span>`;
 }
 const myFace = (cls = '') => face(S.profile.name || 'You', ID_PHOTO, theme(), cls);
 const agoShort = t => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h'; };
 // Feed posts show 3 lifts and fold the rest, like Hevy (Job, 13 Nov) so one post doesn't fill the screen; open ones stay open when the feed redraws.
 const PO_OPEN = new Set();
-document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('po-dd')) d.open ? PO_OPEN.add(d.dataset.po) : PO_OPEN.delete(d.dataset.po); }, true);
-function postHTML(p) {
+document.addEventListener('toggle', e => { const d = e.target; if (d.classList && (d.classList.contains('po-dd') || d.classList.contains('po-also'))) d.open ? PO_OPEN.add(d.dataset.po) : PO_OPEN.delete(d.dataset.po); }, true);
+// One team post (Job, 9 Dec): a party's workout posts fold into one card. The last one posted is on top, since it has
+// everyone's final numbers; the others open underneath.
+const piOf = p => p.kind === 'stamp' && p.body && Array.isArray(p.body.pi) ? p.body.pi : null;
+const poWin = p => { const e = new Date(p.at).getTime(); return [+p.body.s0 || e - 3 * 36e5, e]; }; // workout start to post time
+function feedHTML(posts) {
+  const used = new Set();
+  // one odd post from a friend's app must not blank the whole feed (break test, 9 Dec)
+  const postHTML = p => { try { return postOne(p); } catch (e) { reportError('post render', e && e.message); return ''; } };
+  return posts.map(p => {
+    if (used.has(p)) return ''; const pi = piOf(p); if (!pi) return postHTML(p);
+    const [a0, a1] = poWin(p), g = posts.filter(q => { if (used.has(q) || !piOf(q) || !pi.includes(q.user_id) || !piOf(q).includes(p.user_id)) return false; const [b0, b1] = poWin(q); return a0 <= b1 && b0 <= a1; }); // same people, workouts that overlapped
+    g.forEach(q => used.add(q)); if (g.length < 2) return postHTML(p);
+    const main = g.slice().sort((a, b) => new Date(b.at) - new Date(a.at))[0], rest = g.filter(q => q !== main), k = 'g' + main.id;
+    const lbl = rest.length > 1 ? `See everyone’s posts (${rest.length})` : USER && rest[0].user_id === USER.id ? 'See your post' : `See ${esc(String(rest[0].n || 'Friend').split(' ')[0])}’s post`;
+    return `<div class="po-group">${postHTML(main)}<details class="po-also" data-po="${k}" ${PO_OPEN.has(k) ? 'open' : ''}><summary class="link"><span class="po-see">${lbl}</span><span class="po-hide">Hide</span></summary><div class="stack">${rest.map(postHTML).join('')}</div></details></div>`;
+  }).join('');
+}
+function postHTML(p) { return postOne(p); }
+function postOne(p) {
   const b = p.body || {}, mine = USER && p.user_id === USER.id, rc = p.reacts || {}, cm = p.comments || [], fr = (FRIENDS || []).find(f => f.id === p.user_id), t = fr ? (fr.card || {}).t : theme();
   const who = mine ? 'You' : p.n || 'Friend', story = p.kind === 'snap', said = p.kind === 'text';
   const left = Math.max(1, Math.round((new Date(p.at).getTime() + 864e5 - Date.now()) / 36e5));
@@ -1919,7 +1956,7 @@ function postHTML(p) {
   const nLifts = Array.isArray(b.ex) && b.ex.length ? b.ex.length : String(b.l || '').replace(/\D/g, '') || '—';
   const wk = p.kind === 'stamp' ? `<section class="po-wk"><div class="po-wk-h"><b>${esc(b.sp || 'Workout')}</b>${+b.pr > 0 ? `<span class="pill pr">${Math.floor(+b.pr)} PR${+b.pr > 1 ? 's' : ''}</span>` : ''}</div>
     <div class="po-stats${b.v ? '' : ' po-st2'}">${b.v ? `<div><span>Volume</span><b class="num">${esc(b.v)}</b></div>` : ''}<div><span>Time</span><b class="num">${esc(b.t || '—')}</b></div><div><span>Lifts</span><b class="num">${esc(String(nLifts))}</b></div></div>
-    ${Array.isArray(b.ex) && b.ex.length ? (() => { const L = b.ex.slice(0, 10), row = x => `<div><span>${esc(String(x[0] || ''))}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`;
+    ${Array.isArray(b.ex) && b.ex.length ? (() => { const L = b.ex.slice(0, 10).map(x => Array.isArray(x) ? x : [x]), row = x => `<div><span>${esc(String(x[0] || ''))}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`;
       // one Show lifts button, all lifts in one list (Job, 15 Nov: "see 3 more" split the list)
       return `<details class="po-dd" data-po="${esc(String(p.id))}" ${PO_OPEN.has(String(p.id)) ? 'open' : ''}><summary><span class="po-see">Show lifts</span><span class="po-hide">Hide lifts</span></summary><div class="po-lifts">${L.map(row).join('')}</div></details>`; })() : ''}
     ${Array.isArray(b.pt) && b.pt.length ? `<div class="po-team"><div class="po-team-h"><span>Trained as a team</span><b class="num">${esc(String(b.tv || ''))}</b></div><div class="po-lifts">${b.pt.slice(0, 6).map((x, i) => `<div><span>${esc(String(x[0] || who))}${i === 0 && b.pt.length > 1 ? ' <i class="pill pr">MVP</i>' : ''}</span><b class="num">${esc(String(x[1] || ''))}</b></div>`).join('')}</div></div>` : ''}
@@ -1981,7 +2018,7 @@ function viewFriends() {
     ${inboxHTML()}
     ${list.length ? frFaces(list) : ''}
     ${HOSTED && USER && !DEMO && !SO().off ? `<div class="card fr-share">${myFace()}<button class="grow fr-say" data-a="textPost">Ask or share something</button><button class="fr-cam" data-a="snap" aria-label="Share a story" title="Share a story">${IC.cam}</button></div>` : ''}
-    ${FEED === undefined ? skPost() + skPost() : posts.length ? posts.map(postHTML).join('') : list.length ? '<div class="empty fr-empty">Nothing from the last 24 hours yet. Finish a workout and it shows up here.</div>' : frSwap()}
+    ${FEED === undefined ? skPost() + skPost() : posts.length ? feedHTML(posts) : list.length ? '<div class="empty fr-empty">Nothing from the last 24 hours yet. Finish a workout and it shows up here.</div>' : frSwap()}
   </div>`;
   return `${head}
     ${inboxHTML()}
@@ -2282,7 +2319,7 @@ function snapMaybe() {
   if (!A.snapAt) A.snapAt = 3 + Math.floor(Math.random() * 6);
   const n = A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0); if (n < A.snapAt) return;
   A.snapAsked = true; persist('jd/active');
-  const ask = k => { if (!A) return; if (SHEETS.length || document.getElementById('composer')) return k < 40 && setTimeout(() => ask(k + 1), 3000); // a pop-up is open: try again shortly
+  const ask = k => { if (!A || A.view === 'summary') return; if (busy()) return k < 40 && setTimeout(() => ask(k + 1), 3000); // a pop-up is open: try again shortly
     confirmSheet({ title: 'Quick story?', body: 'Friends see it for 24 hours. You can turn this off in Friends.', ok: 'Take one', no: 'Not now', key: false, onOk: snapStart }); };
   setTimeout(() => ask(0), 2500);
 }
@@ -2295,7 +2332,8 @@ function stampBody(id, o = {}) {
   const body = { w: String(id).slice(0, 40), th: theme(), sp: String(d.w.splitName || 'Workout').slice(0, 30), v: dvol(d.vol) + ' ' + U(), t: d.dur ? (m => m >= 60 ? Math.floor(m / 60) + ':' + pad2(m % 60) : fmtDur(d.dur))(Math.floor(d.dur / 6e4)) : '', l: plural(d.w.ex.length, 'lift'), pr: d.prs.length, h: String(d.heavy || '').slice(0, 90) };
   if (o.c) body.c = String(o.c).slice(0, 80);
   const noW = !!SO().noW; if (noW) { delete body.v; delete body.h; } // Show my weights off: just the workout
-  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), dvol(r.v) + ' ' + U()]); body.tv = dvol(tm.tot) + ' ' + U(); } // party post (Job, 21 Nov)
+  const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), r.v ? dvol(r.v) + ' ' + U() : plural(r.s, 'set')]); body.tv = dvol(tm.tot) + ' ' + U(); }
+  if (d.w.party && d.w.party.length && USER) { body.pi = [USER.id, ...d.w.party.map(x => x.id)].slice(0, 7); body.s0 = +d.w.start || 0; } // lets the feed fold a party's posts into one // party post (Job, 21 Nov)
   if (o.ex) body.ex = d.w.ex.slice(0, 10).map(e => { const t = topSet(e.sets); return [String(e.name).slice(0, 32), t && !noW ? setStr(t) : '']; });
   return body;
 }
@@ -2660,6 +2698,8 @@ function back() { NAV.stack.pop(); render(); }
 const backBtn = (label = 'Back') => `<button class="back" data-a="back" aria-label="Back to ${esc(label)}">${I.left}</button>`; // round arrow on every screen and theme (Job, 24 Nov)
 
 // ---------- Today ----------
+// The name is optional since v246: no name means no "Evening, " with a dangling comma.
+const myName = () => { const n = String(S.profile.name || '').trim(); return n === 'there' ? '' : n; };
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening'; }
 // The Today screen can show any past day (Job: tap a day and see it like a normal day). null = today.
 let VIEWDAY = null;
@@ -2705,7 +2745,7 @@ function viewToday() {
   }).join('');
   const prs = past ? ix().prs.filter(x => x.date === t) : ix().prs.slice(-3).reverse();
   return `<div class="stack">
-  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}, ${esc(p.name)}</h1></div>${bellBtn()}</div>`}
+  ${past ? `<div class="top"><div><div class="eyebrow">${esc(longDay(t).split(',')[0])} · ${esc((n => n === 1 ? 'Yesterday' : n + ' days ago')(daysBetween(t, T)))}</div><h1>${esc(fmtDate(t))}</h1></div><button class="btn sm" data-a="viewDay" data-k="">Today</button></div>` : `<div class="top"><div class="grow"><div class="eyebrow">${esc(longDay(t))}</div><h1 class="hi-h">${greeting()}${myName() ? ', ' + esc(myName().split(' ')[0]) : ''}</h1></div>${bellBtn()}</div>`}
   ${A ? `<button class="tl card row between" data-a="resume" style="border-color:var(--text2)"><div><div class="eyebrow">In progress</div><h3 class="mt1">${esc(A.splitName)} · started ${hm(A.start)} · <span class="num" data-elapsed>${fmtDur(Date.now() - A.start)}</span></h3></div><span class="btn sm primary">Resume</span></button>` : ''}
   ${past ? `<div class="card"><div class="card-h"><span class="eyebrow">${ws === mondayOf(T) ? 'This week' : 'That week'}</span>${datePick(t)}</div>
     <div class="row between mt1"><div><span class="mid">${done}</span><span class="unit">/ ${p.weeklyTarget} workouts</span></div><span class="cap">week of ${esc(fmtDate(ws))}</span></div><div class="week">${strip}</div></div>` : ''}
@@ -3372,7 +3412,7 @@ function meParts() {
 function viewMe() {
   const p = S.profile, lw = latestWeight();
   const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
-  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(p.name)}</h1></div></div>
+  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(myName() || 'You')}</h1></div></div>
   ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
   ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
   ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
@@ -3664,6 +3704,8 @@ let PARTY_NEXT = (() => { try { const p = JSON.parse(localStorage.getItem('jd-pa
 let PARTY_HOST_NEXT = null; // who invited you, for the workout that's about to start
 function setPartyNext(list) { PARTY_NEXT = list; try { list ? localStorage.setItem('jd-party', JSON.stringify({ list, t: Date.now() })) : localStorage.removeItem('jd-party'); } catch (e) {} }
 const partyIds = () => A && Array.isArray(A.party) ? A.party.map(x => x.id) : [];
+// Everyone you trained with: the party now plus friends who left partway with sets logged (they're on the team card too)
+const partyAll = () => A ? [...(A.party || []), ...(A.gone || []).filter(g => g.s && !(A.party || []).some(p => p.id === g.id))] : [];
 const pName = f => ({ id: f.id, n: ((f.card || {}).n || 'Friend').split(' ')[0].slice(0, 20) });
 function mergeParty(a, b) { const out = [...(a || [])]; for (const x of b) if (!out.some(y => y.id === x.id) && (!USER || x.id !== USER.id)) out.push(x); return out.slice(0, PARTY_MAX); }
 function trainWith(f, also = [], host) {
@@ -3674,8 +3716,10 @@ function trainWith(f, also = [], host) {
   else { setPartyNext(mergeParty([], add)); PARTY_HOST_NEXT = host ? f.id : null; const sp = nextSplit(); startWorkout(xs.length ? null : sp ? sp.id : null); if (xs.length && SHEETS.length) closeSheet(); } // close the empty-workout exercise picker
   if (xs.length && canSwap) useHostWorkout(host, xs);
   else if (xs.length) toast('You’ve already logged sets, so you keep your own workout.');
+  if (A && !host) A.ptAt = Date.now(); // a fresh invite: shows again to someone who left earlier
   if (A) { touchA(); statSync(); openWk(); }
-  if (A && host && Array.isArray(host.ss)) setTimeout(() => syncAsk(f, host), 500);
+  if (A && host && Array.isArray(host.ss)) whenClear(() => A && A.view !== 'summary' && syncAsk(f, host), 1500);
+  if (A && A.gone) A.gone = A.gone.filter(g => !add.some(x => x.id === g.id));
   if (INBOX_ON) { clearTimeout(INBOX_T); INBOX_T = setTimeout(inboxPoll, 15000); }
   toast(host ? `Joined ${esc(add[0].n)}’s party` : `Training with ${esc(names)}. They can join from their app.`);
 }
@@ -3737,8 +3781,8 @@ function partyEvents() {
   for (const m of A.party) {
     const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); if (!l || !lvParty(l).includes(USER.id)) continue;
     const n = esc(String(m.n || 'Friend').split(' ')[0]);
-    const rx = l.rx; if (rx && rx.to === USER.id && fresh(+rx.at) && PT_SEEN[m.id + 'r'] !== +rx.at) { PT_SEEN[m.id + 'r'] = +rx.at; toast(`${n} sent you ${PT_RX.includes(rx.e) ? rx.e : '👊'}`); }
-    if (fresh(+l.sm) && PT_SEEN[m.id + 's'] !== +l.sm) { PT_SEEN[m.id + 's'] = +l.sm; buzz([60, 40, 60]); try { SOUNDS.rest(); } catch (e) {} toast(`${n} needs a spot`, 4000); } // last, so it wins over a reaction
+    const rx = l.rx; if (rx && rx.to === USER.id && fresh(+rx.at) && PT_SEEN[m.id + 'r'] !== +rx.at) { PT_SEEN[m.id + 'r'] = +rx.at; toastLater(`${n} sent you ${PT_RX.includes(rx.e) ? rx.e : '👊'}`); }
+    if (fresh(+l.sm) && PT_SEEN[m.id + 's'] !== +l.sm) { PT_SEEN[m.id + 's'] = +l.sm; buzz([60, 40, 60]); try { SOUNDS.rest(); } catch (e) {} toastLater(`${n} needs a spot`, 4000); } // last, so it wins over a reaction
   }
 }
 // Party streak (Job, 21 Nov): workouts together and weeks in a row with each friend, from your own history.
@@ -3750,8 +3794,9 @@ function partyStreak(id) {
 }
 // Party next to your totals on the finish page; their numbers are the last ones their phone sent.
 function partySum(d) {
-  if (!A || !A.party || !A.party.length) return '';
-  const rows = A.party.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
+  const P = partyAll();
+  if (!P.length) return '';
+  const rows = P.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), pf = pfOf(f); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : pf ? [m.n, +pf.v || 0, +pf.n || 0, [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
   if (!rows.length) return '';
   const both = [...new Set(A.ex.filter(e => e.sets.some(x => x.done)).map(e => baseName(e.name)))].filter(x => rows.some(r => r[3].includes(x.slice(0, 26))));
   const li = (n, v, c, id) => { const st = id ? partyStreak(id) : null; return `<div class="li"><div class="grow"><div class="t ell">${esc(n)}</div>${st && st.n > 1 ? `<div class="s cap">${st.n} workouts together${st.k > 1 ? ` · ${st.k} weeks in a row` : ''}</div>` : ''}</div><span class="num cap">${dvol(v)} ${U()} · ${plural(c, 'set')}</span></div>`; };
@@ -3777,7 +3822,7 @@ function liveStat() {
   const ti = myTurnInfo();
   const wk = e => e.sets.filter(s => s.t !== 'warm'), ss = xs.map(x => { const e = A.ex.find(y => baseName(y.name).slice(0, 26) === x); return e ? wk(e).length : 0; });
   const v = Math.round(A.ex.reduce((a, e) => a + exVol(e.sets.filter(s => s.done && s.t !== 'warm')), 0));
-  return { party: ids, with: ids[0], xs, ss, rs: A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''), sr: A.sameRest ? 1 : 0, wt: A.wait ? 1 : 0, pr: A.goFirst || 0, v, tt: A.turns ? 1 : 0, nr: A.turns && A.calm ? 1 : 0, h: A.partyHost || (USER && USER.id), cur: ti ? ti.cur : '', c: ti ? ti.c : 0, t: ti ? ti.t : 0, n: A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0), sp: String(A.splitName || '').slice(0, 30), ex: done ? baseName(done.e).slice(0, 30) : '', last: done ? setStr(done.s) : '', lw: done && done.s.w != null ? +done.s.w : null, re: REST && !REST.paused && REST.end > Date.now() ? Math.round(REST.end) : 0, sm: A.sm || 0, rx: A.rx || null, at: Date.now() };
+  return { party: ids, with: ids[0], xs, ss, rs: A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''), sr: A.sameRest ? 1 : 0, wt: A.wait ? 1 : 0, pr: A.goFirst || 0, v, tt: A.turns ? 1 : 0, nr: A.turns && A.calm ? 1 : 0, h: A.partyHost || (USER && USER.id), pt: A.ptAt || 0, cur: ti ? ti.cur : '', c: ti ? ti.c : 0, t: ti ? ti.t : 0, n: A.ex.reduce((a, e) => a + e.sets.filter(s => s.done && s.t !== 'warm').length, 0), sp: String(A.splitName || '').slice(0, 30), ex: done ? baseName(done.e).slice(0, 30) : '', last: done ? setStr(done.s) : '', lw: done && done.s.w != null ? +done.s.w : null, re: REST && !REST.paused && REST.end > Date.now() ? Math.round(REST.end) : 0, sm: A.sm || 0, rx: A.rx || null, at: Date.now() };
 }
 // ---------- Taking turns (v181, Job 14 Nov) ----------
 // Everyone in the party with Taking turns on who is on the same lift goes in order: the host first, then the rest.
@@ -3816,34 +3861,40 @@ function turnWatch(ticked) {
   if (!ts || !ts.now) return;
   if (ts.mine && was && was.id !== USER.id && was.lift === ts.lift) {
     REST = null; try { SOUNDS.rest(); } catch (e) {}
-    if (!noRush()) { buzz([30, 60, 30]); toast(`Your turn · ${esc(ts.lift)}`); }
+    if (!noRush()) { buzz([30, 60, 30]); if (!(A && A.open)) toast(`Your turn · ${esc(ts.lift)}`); } // the bar at the bottom already says it
     if (A && A.open) renderWorkout();
   }
   if (ticked && !ts.mine && !noRush() && HOSTED && USER && !DEMO) gymRpc('jobdone_turn_ping', { p_to: ts.now.id }).catch(() => {}); // a push for a locked phone
 }
 // The order from whoever is up now: pick, count their set, pick again (so set counts and ties play out the same way)
 function turnQueue(ts) { let ppl = ts.ppl.map(x => ({ ...x })); const out = []; for (let i = 0; i < ppl.length * 2 && out.length < ppl.length; i++) { const n = turnPick(ppl); if (!n) break; if (!out.some(x => x.id === n.id)) out.push(n); n.c++; } return out; }
-const pInit = n => esc(String(n || '?').trim().charAt(0).toUpperCase());
+// First letter, digit or emoji (Job, 9 Dec sim): a name like "<Zoë>" showed "<", and an emoji was cut in half.
+function pInit(n) { const m = String(n || '').match(/\p{L}|\p{N}|\p{Extended_Pictographic}/u); return esc(m ? m[0].toUpperCase() : '?'); }
 // The turn sits in a bar at the bottom of the workout (Job, 14 Nov), above the rest timer when one is running.
 function turnDock() {
   if (!A || !A.turns) return '';
   const ts = turnState(); if (!ts || ts.waiting || !ts.now) return '';
   const q = turnQueue(ts), me = ts.ppl.find(x => x.id === USER.id), setNo = me ? Math.min(me.c + 1, me.t) : 0;
   const after = q.slice(1).map(x => x.id === USER.id ? 'you' : esc(x.n));
-  return `<div class="pt-dock${ts.mine ? ' me' : ''}${REST ? ' up' : ''}" role="status"><span class="pt-av now big">${ts.mine ? 'You' : pInit(ts.now.n)}</span><span class="t"><b>${ts.mine ? 'Your turn' : esc(ts.now.n) + '’s turn'}</b><span class="cap">${noRush() ? 'No rush · ' : ''}${esc(ts.lift)}${ts.mine && me ? ` · set ${setNo} of ${me.t}` : ''}${after.length ? ' · then ' + after.join(', then ') : ''}</span></span>${ts.mine ? '' : `<button class="btn sm" data-a="turnSkip" data-id="${esc(ts.now.id)}">Skip</button>`}</div>`;
+  return `<div class="pt-dock${ts.mine ? ' me' : ''}${REST ? ' up' : ''}" role="status"><span class="pt-av now big">${ts.mine ? 'You' : pInit(ts.now.n)}</span><span class="t"><b>${ts.mine ? 'Your turn' : esc(ts.now.n) + '’s turn'}</b><span class="cap">${noRush() ? 'No rush · ' : ''}${esc(ts.lift)}${ts.mine && me ? ` · set ${setNo} of ${me.t}` : ''}${after.length ? ' · then ' + after.join(', ') : ''}</span></span>${ts.mine ? '' : `<button class="btn sm" data-a="turnSkip" data-id="${esc(ts.now.id)}">Skip</button>`}</div>`;
 }
 const liveOf = f => { const l = f && f.stat && f.stat.lv; return l && (l.party || l.with) && Date.now() - (+l.at || 0) < 45 * 6e4 ? l : null; };
 const lvParty = l => Array.isArray(l.party) ? l.party : [l.with];
+const pfOf = f => { const x = f && f.stat && f.stat.pf; return x && A && USER && Array.isArray(x.p) && x.p.includes(USER.id) && +x.at > (A.start || 0) ? x : null; }; // a friend's finished party numbers
+// Leaving a party (Job, 9 Dec): no Rejoin. Their invite stays hidden until they invite you again (stat.lv.pt moves on).
+const ptLeft = () => { try { return JSON.parse(localStorage.getItem('jd-ptleft') || '[]').filter(x => x && x.id); } catch (e) { return []; } };
+// Finishing or discarding counts as leaving: friends still training list you for a moment, and that isn't an invite.
+function ptLeave() { if (!A) return; const ids = [...partyIds(), ...(A.gone || []).map(g => g.id)]; if (!ids.length) return; const at = Date.now();
+  try { localStorage.setItem('jd-ptleft', JSON.stringify([...ptLeft().filter(x => !ids.includes(x.id)), ...ids.map(id => ({ id, at }))])); } catch (e) {} }
+const ptHidden = (id, l, left = ptLeft()) => left.some(x => x.id === id && x.at >= (+l.pt || 0));
 // Someone started a party with you in it and you haven't joined yet.
 function joinBanner() {
   if (!GAME_ON || !HOSTED || !USER || !Array.isArray(FRIENDS)) return '';
-  let left = []; try { left = JSON.parse(localStorage.getItem('jd-ptleft') || '[]'); } catch (e) {}
-  const still = left.filter(id => { const l = liveOf(FRIENDS.find(x => x.id === id)); return l && lvParty(l).includes(USER.id); }); // forget once their party ends
+  const left = ptLeft(), still = left.filter(x => { const l = liveOf(FRIENDS.find(f => f.id === x.id)); return l && lvParty(l).includes(USER.id); }); // forget once their party ends
   if (still.length !== left.length) try { localStorage.setItem('jd-ptleft', JSON.stringify(still)); } catch (e) {}
-  const mine = partyIds(), f = FRIENDS.find(x => { const l = liveOf(x); return l && lvParty(l).includes(USER.id) && !mine.includes(x.id); }); if (!f) return '';
+  const mine = partyIds(), f = FRIENDS.find(x => { const l = liveOf(x); return l && lvParty(l).includes(USER.id) && !mine.includes(x.id) && !ptHidden(x.id, l, still); }); if (!f) return '';
   const n = esc(((f.card || {}).n || 'A friend').split(' ')[0]), l = liveOf(f), size = lvParty(l).length + 1;
-  const was = still.includes(f.id);
-  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${was ? `You left ${n}’s party` : size > 2 ? `${n}’s party · ${size} people` : `${n} is training with you`}</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">${was ? 'Rejoin' : 'Join'}</button></div>`;
+  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${size > 2 ? `${n}’s party · ${size} people` : `${n} is training with you`}</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">Join</button></div>`;
 }
 // Party in the workout header (Job, 14 Nov): one small line of faces; tap it to open each friend's last set and the buttons.
 function partnerStrip() {
@@ -3886,15 +3937,16 @@ function partyAddSheet() {
 // Someone who joined and then left (Job, 15 Nov): their stat stops listing you, so drop them instead of showing them forever.
 function partyPrune() {
   if (!A || !Array.isArray(A.party) || !Array.isArray(FRIENDS)) return;
-  const gone = [], fin = [];
+  const gone = [], fin = [], came = [];
   A.party = A.party.filter(p => { const f = FRIENDS.find(x => x.id === p.id), l = liveOf(f), inIt = l && lvParty(l).includes(USER.id);
-    if (inIt) { p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } if (p.in && f && f.stat) { gone.push(p.n || 'A friend'); if (p.sp && (f.stat.tr || []).includes(p.sp)) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
-  const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && ((A.gone || []).some(g => g.id === f.id) || (A.pcodeUntil || 0) > Date.now()); });
-  if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toast(`${esc(pName(back[0]).n.split(' ')[0])} ${(A.gone || []).length || !A.pcodeUntil ? 'is back' : 'joined'}`); }
+    if (inIt) { if (!p.in) came.push(p.n || 'A friend'); p.in = 1; p.v = +l.v || 0; p.s = +l.n || 0; p.sp = l.sp || ''; return true; } const pf = pfOf(f); if ((p.in || pf) && f && f.stat) { if (pf) { p.v = +pf.v || 0; p.s = +pf.n || 0; } gone.push(p.n || 'A friend'); if (pf || (p.sp && (f.stat.tr || []).includes(p.sp))) fin.push(p.n || 'A friend'); A.gone = [...(A.gone || []).filter(g => g.id !== p.id), p]; return false; } return true; });
+  const back = FRIENDS.filter(f => { const l = liveOf(f); return l && lvParty(l).includes(USER.id) && !partyIds().includes(f.id) && !(A.gone || []).some(g => g.id === f.id) && (A.pcodeUntil || 0) > Date.now(); }); // party code only: someone who left needs a new invite
+  if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toastLater(`${esc(pName(back[0]).n.split(' ')[0])} joined`); }
+  if (came.length && !gone.length) { touchA(); if (partyHostId() === USER.id) toastLater(`${esc(String(came[0]).split(' ')[0])}${came.length > 1 ? ` and ${came.length - 1} more` : ''} joined`); } // the host hears who's in
   if (!gone.length) return;
-  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...partyIds()].sort()[0]; if (A.partyHost === USER.id) toast('You’re running the party now'); } // the host left: lowest id takes over
+  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...A.party.filter(p => p.in).map(p => p.id)].sort()[0]; if (A.partyHost === USER.id) toastLater('You’re running the party now'); } // the host left: lowest id of those who joined takes over (someone only invited can't run it)
   if (!A.party.length) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; }
-  touchA(); statSync(); toast(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
+  touchA(); statSync(); toastLater(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
 }
 const NUDGE_AT = {};
 // Everything but Take turns lives here (Job, 15 Nov: too many buttons on top). Each row does its thing and closes the sheet.
@@ -4665,7 +4717,7 @@ function summaryHTML() {
     <button class="back" data-a="sumBack" aria-label="Back to workout">${I.left}</button>
     <div><div class="eyebrow">Workout complete</div><h1>${esc(A.splitName)}</h1><button class="mt2 cap daychip" data-a="wkDay">${A.date ? esc(fmtDate(A.date, { wd: true })) : 'Today'} ▾ change day</button></div>
     <div class="card"><div class="kpis" style="grid-template-columns:repeat(4,1fr)"><div class="kpi"><b>${fmtDur((A.endAt || Date.now()) - A.start)}</b><span>time</span></div><div class="kpi"><b>${dvol(d.vol)}</b><span>${U()} volume</span></div><div class="kpi"><b>${d.sets}</b><span>sets</span></div><div class="kpi"><b class="${d.prs ? 'acc' : ''}">${d.prs}</b><span>PRs</span></div></div></div>
-    <div class="card sum-cmp"><div class="card-h"><span class="eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : `Your first ${esc(A.splitName)}`}</span></div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
+    <div class="card sum-cmp"><div class="card-h"><span class="eyebrow">${d.rows.some(r => r.last) ? 'Compared with last time' : ix().ws.some(w => !w.skipped && w.splitName === A.splitName) ? 'This workout' : `Your first ${esc(A.splitName)}`}</span></div><div class="list">${d.rows.map(r => `<div class="li"><div class="grow"><div class="t">${esc(r.e.name)} ${r.types.length ? `<span class="pill pr">PR · ${esc(r.types[0])}</span>` : ''}</div><div class="s num">${r.e.sets.map(setStr).join(', ')}</div></div>${r.last ? `<div class="tr f13 num"><div>top ${delta(r.top ? r.top.w : null, r.last.top ? r.last.top.w : null, v => dw(v))}</div><div>vol ${delta(r.vol, r.last.vol, v => dvol(v))}</div></div>` : d.rows.some(x => x.last) ? '<div class="tr f13 sec">first time</div>' : ''}</div>`).join('') || '<div class="empty">No sets logged. Go back and tick some sets, or discard the workout.</div>'}</div></div>
     ${partySum(d)}
     ${(() => { const lt = liftTimes(); return lt && lt.rows.length > 1 ? `<div class="card"><div class="card-h"><span class="eyebrow">Time per lift</span>${lt.rest ? `<span class="cap num">avg rest ${clock(lt.rest)}</span>` : ''}</div><div class="list">${lt.rows.map(([n, m]) => `<div class="li"><div class="grow t ell">${esc(n)}</div><span class="num cap">${m} min</span></div>`).join('')}</div></div>` : ''; })()}
     <div class="field"><label for="sum-note">Note</label><textarea class="input" id="sum-note" data-in="sumNote" placeholder="How did it go?">${esc(A.note || '')}</textarea></div>
@@ -4675,20 +4727,25 @@ function summaryHTML() {
   </div>`;
 }
 function saveWorkout() {
+  if (!A) return; // a double tap on Save: the first tap already saved it
   const d = summaryData(); if (!d.sets) return;
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
-  if (A.gym) w.gym = A.gym; if (A.party && A.party.length) { w.party = A.party.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
+  // Invited but never joined (Job, 9 Dec sim): not on the card, the post or your trained-together count.
+  const P = partyAll().filter(m => { const f = (FRIENDS || []).find(x => x.id === m.id); return m.in || +m.s > 0 || liveOf(f) || pfOf(f); });
+  if (A.gym) w.gym = A.gym; if (P.length) { w.party = P.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), pf = !l && pfOf(f); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : pf ? { v: +pf.v || 0, s: +pf.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
   S.workouts[w.id] = w;
   if (A.practice) { PRACTICE_W = w.id; A = null; REST = null; invalidate(); NAV.tab = 'today'; NAV.stack = []; render(); return showRecap(w.id); }
   const sp = A.splitId && splitById(A.splitId);
   let metaChanged = false;
+  // Final numbers for the party (Job, 9 Dec): friends still training read these, even if their phone was locked.
+  if (P.length) { S.profile.pf = { d: w.date, at: Date.now(), p: [...new Set([A.partyHost || USER.id, ...P.map(m => m.id)])].slice(0, 7), v: Math.round(d.vol || 0), n: d.sets }; metaChanged = true; }
   if (sp && A.updSplit) {
     sp.ex = A.ex.map(e => sp.ex.find(x => x.name === e.name) || { name: e.name, sets: e.sets.length, repMin: 6, repMax: 10, rest: e.rest, note: '' });
     metaChanged = true;
   }
   if (A.atGym) atGymSet(false);
-  A = null; REST = null; invalidate();
+  ptLeave(); A = null; REST = null; invalidate();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   persist(monthPath(w.date), 'jd/active', ...(metaChanged ? ['jd/meta'] : []));
   NAV.tab = 'today'; NAV.stack = []; render();
@@ -4710,8 +4767,8 @@ function heavyLine(kg, k = theme()) {
 // Team totals for a party workout (Job, 21 Nov): you plus everyone whose numbers came back, biggest first.
 // shortcut: friends' volume is in their own unit; fine while everyone in a party uses the same one.
 function teamRows(w, vol) {
-  const P = ((w && w.party) || []).filter(p => +p.v > 0); if (!P.length) return null;
-  const rows = [{ n: 'You', v: vol }, ...P.map(p => ({ n: String(p.n || 'Friend').split(' ')[0], v: +p.v }))].sort((a, b) => b.v - a.v);
+  const P = ((w && w.party) || []).filter(p => +p.v > 0 || +p.s > 0); if (!P.length) return null; // bodyweight-only friends show their sets
+  const rows = [{ n: 'You', v: vol, s: (w.ex || []).reduce((a, e) => a + e.sets.filter(x => x.t !== 'warm').length, 0) }, ...P.map(p => ({ n: String(p.n || 'Friend').split(' ')[0], v: +p.v || 0, s: +p.s || 0 }))].sort((a, b) => b.v - a.v || b.s - a.s);
   return { rows, tot: rows.reduce((a, r) => a + r.v, 0) };
 }
 function recapData(id) {
@@ -4816,7 +4873,7 @@ function showRecap(id, fresh) {
   const d = recapData(id); if (!d.w) return;
   d.line = RC_LINE[id + theme()] || (RC_LINE[id + theme()] = doneLine(d.w));
   const old = document.getElementById('recap'); if (old) old.remove(); document.querySelectorAll('.toast').forEach(t => t.remove());
-  if (fresh) { const cb = comebackNote(d.w); if (cb) setTimeout(() => toast(cb, 3500), 1600); }
+  if (fresh) { const cb = comebackNote(d.w); if (cb) setTimeout(() => toastLater(cb, 3500), 1600); }
   const el = document.createElement('div'); el.id = 'recap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Workout recap');
   const pr = new Map(d.prs.map(p => [p.ex, p])), mx = d.musL.length ? d.musL[0][1] : 1;
   const h = d.w.ex.map(e => { const H = ix().hist[e.name] || [], k = H.findIndex(x => x.wid === d.w.id), p = k > 0 ? H[k - 1] : null, t = topSet(e.sets);
@@ -4937,6 +4994,9 @@ async function drawShare(d, o = shareOpts(d)) {
   const cover = (i, x = 0, y = 0, w = W, h = H, ay = 0) => { if (!i) return; const iw = i.naturalWidth || 390, ih = i.naturalHeight || 844, s = Math.max(w / iw, h / ih); g.drawImage(i, x + (w - iw * s) / 2, y + (h - ih * s) * ay, iw * s, ih * s); };
   const cs = getComputedStyle(document.documentElement), tok = (k, f) => (cs.getPropertyValue(k).trim() || f);
   const fit = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  // by measured width, with the current font and letter spacing: a 40-letter split ran off the card (break test, 9 Dec)
+  const fitW = (t, mw) => { if (g.measureText(t).width <= mw) return t; while (t.length > 1 && g.measureText(t + '…').width > mw) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+  const fitPre = (pre, suf, mw) => fitW(pre, mw - g.measureText(suf).width) + suf;
   const RR = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   const sp = (t, ls) => { g.letterSpacing = ls + 'px'; return t; };
   const line = d.line || RC_LINE[d.w.id] || doneLine(d.w);
@@ -4969,9 +5029,10 @@ async function drawShare(d, o = shareOpts(d)) {
   const hotStat = s => s[2] === 'prs' && d.prs.length;
   lifts.splice(0, lifts.length, ...(o.lifts ? lifts.filter(r => !o.pick || o.pick.includes(r.name)) : []));
   if (team) { // team-up card: one row per person, top lifter marked
-    lifts.splice(0, lifts.length, ...team.rows.slice(0, 5).map((r, i) => ({ name: r.n, txt: `${dvol(r.v)} ${U()} · ${Math.round(r.v / team.tot * 100)}%`, pr: i === 0, tag: 'MVP', vol: r.v })));
-    const vi = stats.findIndex(x => x[2] === 'vol'); if (vi >= 0) stats[vi] = [dvol(team.tot), U() + ' as a team', 'vol']; }
-  const pw = (d.w.party || [])[0], date = fmtDate(d.w.date, { wd: true }) + (pw && !team ? ` · with ${String(pw.n || 'a friend').split(' ')[0]}${pw.v ? ` ${dvol(pw.v)} ${U()}` : ''}${d.w.party.length > 1 ? ` +${d.w.party.length - 1}` : ''}` : ''), split = d.w.splitName || 'Workout';
+    lifts.splice(0, lifts.length, ...team.rows.slice(0, 6).map((r, i) => ({ name: r.n, txt: r.v ? `${dvol(r.v)} ${U()} · ${Math.round(r.v / (team.tot || 1) * 100)}%` : plural(r.s, 'set'), pr: i === 0, tag: 'MVP', vol: r.v })));
+    const vi = stats.findIndex(x => x[2] === 'vol'); if (vi >= 0) stats[vi] = [dvol(team.tot), U() + ' as a team', 'vol'];
+    const si = stats.findIndex(x => x[2] === 'sets'), ts = (d.w.party || []).reduce((a, p) => a + (+p.s || 0), d.sets); if (si >= 0 && ts > d.sets) stats[si] = [String(ts), 'team sets', 'sets']; } // the same people as the kg next to it
+  const pw = (d.w.party || [])[0], date = fmtDate(d.w.date, { wd: true }) + (pw && !team ? ` · with ${String(pw.n || 'a friend').split(' ')[0]}${pw.v && d.w.party.length === 1 ? ` ${dvol(pw.v)} ${U()}` : ''}${d.w.party.length > 1 ? ` +${d.w.party.length - 1}` : ''}` : ''), split = d.w.splitName || 'Workout';
   const icon = HOSTED ? await img('icons/apple-touch-icon.png?v=7') : null;
   const mark = (x, y, col, s = 1) => { let x0 = x; if (icon) { g.save(); RR(x, y - 44 * s, 56 * s, 56 * s, 14 * s); g.clip(); g.drawImage(icon, x, y - 44 * s, 56 * s, 56 * s); g.restore(); x0 = x + 72 * s; } g.fillStyle = col; g.font = F(800, 32 * s); g.fillText(sp('Job’s Done', 0), x0, y); };
   let OY = (H - CH) / 2;
@@ -4992,8 +5053,8 @@ async function drawShare(d, o = shareOpts(d)) {
     [210, 140].forEach(r => { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); });
     g.beginPath(); g.moveTo(cx - 260, cy); g.lineTo(cx - 40, cy); g.moveTo(cx + 40, cy); g.lineTo(cx + 260, cy); g.moveTo(cx, cy - 260); g.lineTo(cx, cy - 40); g.moveTo(cx, cy + 40); g.lineTo(cx, cy + 260); g.stroke();
     g.fillStyle = 'rgba(224,48,60,.55)'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill(); g.restore();
-    g.fillStyle = RED; g.font = F(700, 26, MONO); g.fillText(sp(`DEBRIEF · FILE ${String(d.num).padStart(3, '0')} · ${date.toUpperCase()}`, 4), 72, 110);
-    g.textAlign = 'right'; g.fillStyle = DIM; g.fillText(sp('EYES ONLY', 4), W - 72, 110); g.textAlign = 'left';
+    g.fillStyle = RED; g.font = F(700, 26, MONO); const hd = sp(`DEBRIEF · FILE ${String(d.num).padStart(3, '0')} · ${date.toUpperCase()}`, 4); g.fillText(hd, 72, 110); const hw = g.measureText(hd).width;
+    g.textAlign = 'right'; g.fillStyle = DIM; if (72 + hw + 40 < W - 72 - g.measureText(sp('EYES ONLY', 4)).width) g.fillText(sp('EYES ONLY', 4), W - 72, 110); g.textAlign = 'left'; // a long line (training with friends) wins over the label
     g.fillStyle = '#fff'; g.font = F(900, 128); g.fillText(sp('MISSION', -2), 64, 270); g.fillText(sp('COMPLETE', -2), 64, 396);
     // red stamp
     g.save(); g.translate(78, 556); g.rotate(-.05); g.strokeStyle = RED; g.lineWidth = 6; RR(-10, -58, 400, 84, 10); g.stroke();
@@ -5003,15 +5064,16 @@ async function drawShare(d, o = shareOpts(d)) {
     let y = 680; const row = (a, b, hot) => { g.font = F(600, 28, MONO); g.fillStyle = DIM; g.fillText(sp(a, 3), 72, y); const aw = g.measureText(a).width;
       g.font = F(700, 38); g.letterSpacing = '0px'; const bw = g.measureText(b).width; g.fillStyle = 'rgba(255,255,255,.22)'; for (let x = 72 + aw + 24; x < W - 72 - bw - 20; x += 16) g.fillRect(x, y - 6, 6, 3);
       g.fillStyle = hot ? RED : '#fff'; g.textAlign = 'right'; g.fillText(b, W - 72, y + 2); g.textAlign = 'left'; y += 54; };
-    row('OPERATION', fit(split, 22)); stats.forEach(s => row(s[1].toUpperCase().replace(' LIFTED', ' MOVED'), s[0], hotStat(s)));
+    row('OPERATION', fit(split, 22)); stats.filter(s => !(team && s[2] === 'prs')).forEach(s => row(s[1].toUpperCase().replace(' LIFTED', ' MOVED'), s[0], hotStat(s))); // a team card: PRs are only yours, and the room goes to the team
     g.letterSpacing = '0px'; g.fillStyle = 'rgba(255,255,255,.85)'; g.font = `italic 600 32px ${SANS}`; y += 4 + (wrap(heavy, 72, y, W - 144, 42) - 1) * 42 + 30;
     if (lifts.length) { y += 26; g.fillStyle = RED; g.fillRect(72, y - 38, W - 144, 3); g.font = F(700, 26, MONO); g.fillText(sp(team ? 'OPERATIVES' : 'LIFTS', 4), 72, y + 8); y += 64;
-    for (const r of lifts.sort((a, b) => b.pr - a.pr).slice(0, 5)) {
-      if (y > CH - 120) break;
-      g.fillStyle = '#fff'; g.font = F(700, 36); g.fillText(sp(fit(r.name, 22), 0), 72, y);
-      g.textAlign = 'right'; g.font = F(700, 34, MONO); g.fillStyle = r.pr ? RED : 'rgba(255,255,255,.8)'; g.fillText(sp(fit(r.txt, 16), 0), W - (r.pr ? 230 : 72), y);
-      if (r.pr) { g.strokeStyle = RED; g.lineWidth = 3; RR(W - 214, y - 34, 142, 46, 6); g.stroke(); g.fillStyle = RED; g.font = F(800, 22, MONO); g.textAlign = 'center'; g.fillText(sp(r.tag ? 'TOP AGENT' : 'NEW RECORD', 1), W - 143, y - 3); }
-      g.textAlign = 'left'; y += 58;
+    const LS = lifts.sort((a, b) => b.pr - a.pr).slice(0, team ? 6 : 5), step = team ? Math.max(42, Math.min(58, (CH - 104 - y) / Math.max(1, LS.length - 1))) : 58, sm = step < 50; // everyone on the team fits
+    for (const r of LS) {
+      if (y > CH - (team ? 100 : 120)) break;
+      g.fillStyle = '#fff'; g.font = F(700, sm ? 31 : 36); g.fillText(sp(fit(r.name, 22), 0), 72, y);
+      g.textAlign = 'right'; g.font = F(700, sm ? 30 : 34, MONO); g.fillStyle = r.pr ? RED : 'rgba(255,255,255,.8)'; g.fillText(sp(fit(r.txt, 16), 0), W - (r.pr ? 230 : 72), y);
+      if (r.pr) { g.strokeStyle = RED; g.lineWidth = 3; RR(W - 214, y - (sm ? 31 : 34), 142, sm ? 40 : 46, 6); g.stroke(); g.fillStyle = RED; g.font = F(800, 22, MONO); g.textAlign = 'center'; g.fillText(sp(r.tag ? 'TOP AGENT' : 'NEW RECORD', 1), W - 143, y - 3); }
+      g.textAlign = 'left'; y += step;
     } } else if (FILL !== 'shrink') { y += 40; g.fillStyle = RED; g.fillRect(72, y - 38, W - 144, 3); fillIn(72, y + 8, W - 144, CH - 110 - y, { title: 'AREAS ENGAGED', ink: '#fff', dim: RED, bar: RED, track: 'rgba(255,255,255,.14)', mono: true }); }
     g.letterSpacing = '0px'; mark(72, CH - 56, 'rgba(255,255,255,.7)', .8);
     g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.6)'; g.font = F(600, 24, MONO); g.fillText(sp(('Recruiting · ' + APP_URL).toUpperCase(), 2), W - 72, CH - 62); g.textAlign = 'left'; g.restore();
@@ -5034,7 +5096,7 @@ async function drawShare(d, o = shareOpts(d)) {
     g.letterSpacing = '0px'; g.font = F(800, 34); const cap = fit(line, 44), cw = g.measureText(cap).width + 56;
     g.save(); g.translate(72, 540); g.rotate(-.02); g.fillStyle = '#111'; g.fillRect(10, 10, cw, 74); g.fillStyle = '#FFD21F'; g.fillRect(0, 0, cw, 74); g.strokeStyle = '#111'; g.lineWidth = 6; g.strokeRect(0, 0, cw, 74);
     g.fillStyle = '#111'; g.font = F(800, 34); g.fillText(cap, 28, 49); g.restore();
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F(700, 28); g.fillText(sp(`${split.toUpperCase()} · SWING #${d.num} · ${date.toUpperCase()}`, 2), 72, 680);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.font = F(700, 28); sp('', 2); g.fillText(fitPre(split.toUpperCase(), ` · SWING #${d.num} · ${date.toUpperCase()}`, W - 144), 72, 680);
     // stats as web cells
     const hex = (x, y, r) => { g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); };
     const hy = lifts.length ? 830 : 900;
@@ -5044,6 +5106,9 @@ async function drawShare(d, o = shareOpts(d)) {
     let y = hy + 160 + hn * 36 + 46;
     if (!lifts.length && FILL !== 'shrink') { g.fillStyle = 'rgba(13,26,69,.85)'; RR(56, y - 56, W - 112, CH - 110 - (y - 56), 16); g.fill(); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
       fillIn(92, y - 6, W - 184, CH - 150 - y, { title: 'POWERS USED', ink: '#fff', dim: '#FFD21F', bar: RED, track: 'rgba(255,255,255,.16)' }); }
+    if (team && lifts.length > 3) { const cw2 = (W - 128) / 2; lifts.slice(0, 6).forEach((r, i) => { const x = 56 + (i % 2) * (cw2 + 16), yy = y + Math.floor(i / 2) * 78; // 4+ people: two per row
+      g.letterSpacing = '0px'; g.fillStyle = 'rgba(13,26,69,.85)'; RR(x, yy - 50, cw2, 72, 12); g.fill(); g.strokeStyle = r.pr ? RED : 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#fff'; g.font = F(700, 30); g.fillText(fit(r.name, 10), x + 26, yy); g.textAlign = 'right'; g.font = F(800, 30); g.fillStyle = r.pr ? '#FFD21F' : '#fff'; g.fillText((r.pr ? 'MVP  ' : '') + r.txt.split(' · ')[0], x + cw2 - 24, yy); g.textAlign = 'left'; }); lifts.length = 0; }
     for (const r of lifts.sort((a, b) => b.pr - a.pr).slice(0, 3)) {
       g.letterSpacing = '0px'; g.fillStyle = 'rgba(13,26,69,.85)'; RR(56, y - 50, W - 112, 72, 12); g.fill(); g.strokeStyle = r.pr ? RED : 'rgba(255,255,255,.18)'; g.lineWidth = 3; g.stroke();
       g.fillStyle = '#fff'; g.font = F(700, 34); g.fillText(fit(r.name, 24), 88, y); g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 18), W - (r.pr ? 180 : 88), y);
@@ -5065,7 +5130,7 @@ async function drawShare(d, o = shareOpts(d)) {
     g.letterSpacing = '0px'; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(/^summit reached/i.test(line) ? 'That ridge is behind you.' : line, 44), 70, 462);
     // elevation profile card
     const px = 56, py = 520, pw = W - 112, ph = 364; g.fillStyle = CARD; RR(px, py, pw, ph, 32); g.fill();
-    g.fillStyle = INK2; g.font = F(700, 24); g.fillText(sp(`${split.toUpperCase()} · ROUTE #${d.num} · ${date.toUpperCase()}`, 2), px + 36, py + 56); g.letterSpacing = '0px';
+    g.fillStyle = INK2; g.font = F(700, 24); sp('', 2); g.fillText(fitPre(split.toUpperCase(), ` · ROUTE #${d.num} · ${date.toUpperCase()}`, pw - 72), px + 36, py + 56); g.letterSpacing = '0px';
     g.fillStyle = INK; g.font = F(800, 36); wrap(heavy, px + 36, py + 112, pw - 170, 44);
     const pts = []; let cum = 0; const tot = Math.max(1, allLifts.reduce((a, r) => a + r.vol, 0));
     allLifts.forEach(r => { cum += r.vol; pts.push(cum / tot); });
@@ -5084,6 +5149,9 @@ async function drawShare(d, o = shareOpts(d)) {
     // waypoints
     g.letterSpacing = '0px'; let y = stats.length ? 1066 : 900; g.font = F(700, 30); // y is the top of the next box
     if (!lifts.length && FILL !== 'shrink') { g.fillStyle = CARD; RR(px, y, pw, CH - 60 - y, 28); g.fill(); fillIn(px + 36, y + 52, pw - 72, CH - 152 - y, { title: 'TERRAIN COVERED', ink: INK, dim: INK2, bar: night ? '#9CC4E8' : '#1F7A99', track: night ? 'rgba(255,255,255,.15)' : 'rgba(18,48,74,.12)' }); }
+    if (team && lifts.length > 3) { const cw2 = (pw - 16) / 2; lifts.slice(0, 6).forEach((r, i) => { const x = px + (i % 2) * (cw2 + 16), yy = y + Math.floor(i / 2) * 76; // 4+ people: two per row, same space as three rows
+      g.fillStyle = CARD; RR(x, yy, cw2, 60, 20); g.fill(); g.fillStyle = INK; g.font = F(700, 28); g.fillText(fit(r.name, 10), x + 28, yy + 40);
+      g.textAlign = 'right'; g.font = F(800, 28); g.fillText((r.pr ? 'MVP  ' : '') + r.txt.split(' · ')[0], x + cw2 - 24, yy + 40); g.textAlign = 'left'; }); lifts.length = 0; }
     lifts.slice(0, 3).forEach((r, i) => { g.fillStyle = CARD; RR(px, y, pw, 60, 20); g.fill(); g.fillStyle = INK; g.font = F(800, 24); g.beginPath(); g.arc(px + 40, y + 30, 18, 0, 7); g.fill();
       g.fillStyle = night ? '#0E1828' : '#fff'; g.textAlign = 'center'; g.fillText(String(i + 1), px + 40, y + 39); g.textAlign = 'left'; g.fillStyle = INK; g.font = F(700, 30); g.fillText(fit(r.name, 26), px + 76, y + 41);
       g.textAlign = 'right'; g.font = F(800, 30); g.fillText((r.pr ? (r.tag || 'PR') + '  ' : '') + fit(r.txt, 18), px + pw - 32, y + 41); g.textAlign = 'left'; y += 76; });
@@ -5135,17 +5203,18 @@ async function drawShare(d, o = shareOpts(d)) {
     const hold = (x, y, r, col, seed = 1) => { g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, rr = r * (.93 + .07 * Math.abs(Math.sin(seed * 7 + i * 2.3))); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * .9); } g.closePath(); g.fillStyle = col; g.fill(); };
     hold(TW / 2 - 150, y - 60, 92, MUS, 3); g.fillStyle = INK; g.font = F(900, 54); g.textAlign = 'center'; g.letterSpacing = '0px'; g.fillText('#' + d.num, TW / 2 - 150, y - 42); g.textAlign = 'left';
     y += 60; g.fillStyle = INK2; g.font = F(600, 34); g.fillText(fit(line, 40), L, y);
-    y += 70; g.font = F(800, 30); const tg = split.toUpperCase(), tw = g.measureText(tg).width + 48; g.fillStyle = PUR; RR(L, y - 40, tw, 58, 29); g.fill(); g.fillStyle = '#fff'; g.fillText(sp(tg, 2), L + 24, y - 2);
+    y += 70; g.font = F(800, 30); sp('', 2); const tg = fitW(split.toUpperCase(), TW / 2 - 60 - L - 48), tw = g.measureText(tg).width + 48; g.fillStyle = PUR; RR(L, y - 40, tw, 58, 29); g.fill(); g.fillStyle = '#fff'; g.fillText(sp(tg, 2), L + 24, y - 2);
     // stats on holds
     const HC = { time: '#E7E0F7', vol: '#DDEBF7', sets: '#E3F1E6', prs: '#FFF1CF' };
     if (stats.length) y += 120; stats.forEach(([a, b, key], i) => { const x = (i - (stats.length - 1) / 2) * 196; hold(x, y, 84, key === 'prs' && d.prs.length ? MUS : HC[key], i + 5);
       g.fillStyle = INK; g.textAlign = 'center'; g.letterSpacing = '0px'; g.font = F(900, a.length > 6 ? 34 : 46); g.fillText(a, x, y + 10); g.fillStyle = INK2; g.font = F(800, 20); g.fillText(sp(b.toUpperCase(), 1), x, y + 112); g.textAlign = 'left'; });
     y += stats.length ? 180 : 40; g.letterSpacing = '0px'; g.fillStyle = PUR; g.font = `italic 700 32px ${SANS}`; y += (wrap(heavy, L, y, TW - 120, 42) - 1) * 42 + 70; if (lifts.length) { g.fillStyle = INK2; g.font = F(800, 24); g.fillText(sp(team ? 'THE CREW' : 'PROBLEMS SENT', 4), L, y); } else fillIn(L, y, TW - 120, TH / 2 - 40 - y, { title: 'MUSCLES ON THE WALL', ink: INK, dim: INK2, bar: PUR, track: 'rgba(108,63,214,.14)' }); y += 64;
     const VR = TW / 2 - (lifts.some(r => r.pr) ? 170 : 60); // every number ends on the same line
-    lifts.sort((a, b) => b.pr - a.pr).slice(0, 5).forEach((r, i) => { hold(L + 18, y - 12, 20, HOLDS[i % HOLDS.length], i + 2); g.letterSpacing = '0px'; g.fillStyle = INK; g.font = F(700, 34); g.fillText(fit(r.name, 22), L + 56, y);
+    const step = lifts.length > 5 ? 56 : 66; // a full party of 6 still fits on the tag
+    lifts.sort((a, b) => b.pr - a.pr).slice(0, team ? 6 : 5).forEach((r, i) => { hold(L + 18, y - 12, 20, HOLDS[i % HOLDS.length], i + 2); g.letterSpacing = '0px'; g.fillStyle = INK; g.font = F(700, 34); g.fillText(fit(r.name, 22), L + 56, y);
       g.textAlign = 'right'; g.font = F(800, 34); g.fillText(fit(r.txt, 16), VR, y);
       if (r.pr) { g.fillStyle = MUS; RR(TW / 2 - 150, y - 36, 90, 48, 24); g.fill(); g.fillStyle = INK; g.font = F(900, 24); g.textAlign = 'center'; g.fillText(r.tag || 'PR', TW / 2 - 105, y - 4); }
-      g.textAlign = 'left'; y += 66; });
+      g.textAlign = 'left'; y += step; });
     g.restore(); g.letterSpacing = '0px';
     mark(80, H - OY - 34, INK, .7); // bottom of the picture, also on a Story
     g.fillStyle = INK; g.font = F(700, 23); g.textAlign = 'right'; g.fillText(`${INVITE.climb} at ${APP_URL}`, W - 84, H - OY - 40); g.textAlign = 'left'; g.restore();
@@ -5611,6 +5680,10 @@ function openPlates(target, onUse, o = {}) {
 }
 
 // ---------- keypad ----------
+// Sanity caps (Job, 9 Dec break test): 999999 × 999999 was saved as a PR and earned the 500-tonne badge.
+// Comma decimal keyboards ("57,5"): read as 57.5 everywhere instead of 57.
+document.addEventListener('input', e => { const t = e.target; if (t && t.inputMode === 'decimal' && t.value.includes(',')) t.value = t.value.replace(/,/g, '.'); }, true);
+const NUM_MAX = f => f === 'w' ? (U() === 'lb' ? 2200 : 1000) : 200;
 function openKeypad(ei, si, f) {
   const e = A.ex[ei], s = e.sets[si];
   let buf = null; // null = untouched
@@ -5651,7 +5724,7 @@ function openKeypad(ei, si, f) {
       b.onclick = ev => {
         const k = ev.target.closest('[data-k]'), qq = ev.target.closest('[data-q]'), kf = ev.target.closest('[data-kf]');
         if (kf) { commit(); closeSheet(sh); openKeypad(ei, si, kf.dataset.kf); return; }
-        if (qq) { const base = parseFloat(cur()) || 0; const nv = Math.max(0, base + parseFloat(qq.dataset.q)); buf = f === 'w' ? trim(nv) : String(Math.round(nv)); buzz(5); }
+        if (qq) { const base = parseFloat(cur()) || 0; const nv = Math.min(NUM_MAX(f), Math.max(0, base + parseFloat(qq.dataset.q))); buf = f === 'w' ? trim(nv) : String(Math.round(nv)); buzz(5); }
         else if (k) {
           const key = k.dataset.k;
           if (key === 'done') { closeSheet(sh); return; }
@@ -5659,7 +5732,7 @@ function openKeypad(ei, si, f) {
           // Next on kg goes to reps; Next on reps ticks the set (rest starts), as the tour says
           if (key === 'next') { commit(); closeSheet(sh); if (f === 'w') openKeypad(ei, si, 'r'); else if (e.sets[si] && !e.sets[si].done && e.sets[si].r) logSet(ei, si); return; }
           if (key === 'del') buf = (buf == null ? cur() : buf).slice(0, -1);
-          else { if (buf == null) buf = ''; if (key === '.' && (f === 'r' || buf.includes('.'))) return; if (buf.length < 6) buf += key; }
+          else { if (buf == null) buf = ''; if (key === '.' && (f === 'r' || buf.includes('.'))) return; if (buf.length < 6 && !(parseFloat(buf + key) > NUM_MAX(f))) buf += key; else buzz(20); } // a typo can't make a 99999 kg PR
         }
         show(); dialTo();
       };
@@ -5679,7 +5752,7 @@ function openWeighIn(date, prompt) {
   let ticks = ''; for (let i = 0; i < n; i++) { const v = lo + i / 10; const m = i % 10 === 0; ticks += `<i class="${m ? 'm' : ''}">${m ? `<b>${Math.round(v)}</b>` : ''}</i>`; }
   const isToday = date === today();
   const sh = openSheet(`<div class="g4 stack">
-    <div><h2>${isToday ? 'Morning weigh-in' : 'Weight entry'}</h2>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}">`}</div>
+    <div><h2>${isToday ? 'Morning weigh-in' : 'Weight entry'}</h2>${isToday ? '' : `<input class="mt2 input" type="date" id="wi-date" value="${date}" max="${today()}">`}</div>
     <div class="row between"><button class="f22 icon-btn" data-wd="-1" aria-label="Decrease by 0.1" style="background:var(--surface)">−</button><div class="tc big" id="wi-val">${val.toFixed(1)}<span class="unit">${U()}</span></div><button class="f22 icon-btn" data-wd="1" aria-label="Increase by 0.1" style="background:var(--surface)">+</button></div>
     ${(() => { const l = weightList().filter(x => x.d < date).slice(-30), v = l.map(x => x.w); if (v.length < 2) return '';
       const mx = Math.max(...v), mn = Math.min(...v), last = l[l.length - 1];
@@ -5700,7 +5773,7 @@ function openWeighIn(date, prompt) {
       r.addEventListener('scroll', () => { if (raf) return; raf = requestAnimationFrame(() => { raf = null; const i = Math.round(r.scrollLeft / 12); if (i !== lastI) { lastI = i; val = Math.round((lo + i / 10) * 10) / 10; show(); buzz(3); SOUNDS.tick(); } }); }, { passive: true });
       b.querySelectorAll('[data-wd]').forEach(x => x.onclick = () => { val = Math.round((val + 0.1 * x.dataset.wd) * 10) / 10; show(); scrollTo(true); });
       b.querySelector('#wi-save').onclick = () => {
-        const d = (b.querySelector('#wi-date') || {}).value || date;
+        const d = (b.querySelector('#wi-date') || {}).value || date; if (d > today()) return;
         const kg = Math.round(toKg(val) * 100) / 100;
         const prev = weightOn(addDays(d, -1));
         if (d !== date && S.weights[date] && ex) delete S.weights[date];
@@ -5773,7 +5846,7 @@ function openSteps(day) {
       b.querySelector('#st-date').onchange = ev => { const d = ev.target.value || t; n.value = S.steps[d] || ''; b.querySelector('#st-dl').textContent = d === t ? 'Today' : fmtDate(d); draw(); };
       b.querySelector('#st-save').onclick = () => {
         const d = b.querySelector('#st-date').value || t; const v = num();
-        if (isNaN(v)) { b.querySelector('#st-msg').textContent = 'Enter a number of steps.'; return; }
+        if (isNaN(v) || v > 200000 || d > t) { b.querySelector('#st-msg').textContent = 'Enter a number of steps.'; return; }
         S.steps[d] = v; persist('jd/steps'); closeSheet(sh); rerender(); toast(`${n0(v)} steps saved for ${fmtDate(d)}`);
       };
       b.querySelector('#st-import').onclick = () => {
@@ -5995,7 +6068,7 @@ function openExForm(name, o = {}) {
   const eqLbl = q => q === 'other' ? 'Other' : eqTxt(q) || q;
   const muChips = MU_GROUPS.map(([g, ms]) => `<div class="ef-g"><span class="cap">${g}</span><div class="chips wrap">${ms.map(m => `<button class="chip ${mu === m ? 'on' : ''}" data-m="${m}">${m}</button>`).join('')}</div></div>`).join('');
   const sh = openSheet(`<div class="stack ef"><h2 class="exm-h">${known ? esc(name) : 'New exercise'}</h2>
-    ${known ? '' : `<div class="field"><label for="ef-n">Name</label><input class="input" id="ef-n" value="${esc(o.preset || name || '')}" placeholder="e.g. Cable Y Raise" autocomplete="off"></div><div id="ef-dupe"></div>`}
+    ${known ? '' : `<div class="field"><label for="ef-n">Name</label><input class="input" id="ef-n" maxlength="40" value="${esc(o.preset || name || '')}" placeholder="e.g. Cable Y Raise" autocomplete="off"></div><div id="ef-dupe"></div>`}
     ${lib ? `<div class="field"><span class="lbl">Muscle group</span><div class="chips wrap"><span class="chip on" aria-disabled="true">${esc(mu)}</span></div><p class="cap m0">Built-in lifts keep their muscle group.</p></div>`
       : `<div class="field"><span class="lbl">What does it work?</span><div id="ef-m" class="ef-mu">${muChips}</div></div>`}
     <div class="field"><span class="lbl">Equipment</span><div class="chips wrap" id="ef-e">${eqList.map(m => `<button class="chip ${eq === m ? 'on' : ''}" data-m="${m}">${esc(eqLbl(m))}</button>`).join('')}</div>${lib && eqList.length === 1 ? `<p class="cap m0">This lift only uses this equipment.</p>` : ''}</div>
@@ -6014,7 +6087,7 @@ function openExForm(name, o = {}) {
       const u = dupe.querySelector('#ef-use'); if (u) u.onclick = () => use(d); };
     if (nIn) { nIn.oninput = live; if (nIn.value) live(); setTimeout(() => nIn.focus(), 250); }
     b.querySelector('#ef-ok').onclick = () => {
-      const n = known ? name : (nIn.value || '').trim().replace(/\s+/g, ' ');
+      const n = known ? name : (nIn.value || '').trim().replace(/\s+/g, ' ').slice(0, 40);
       if (!n) { toast('Give it a name'); return; }
       // A name that's already in the list (Job, 5 Nov and 24 Nov): ask before making a duplicate
       if (!known && !o.typoOk) { const d = exDupe(n); if (d) { closeSheet(sh); return confirmSheet({ title: `Are you making ${d.name}?`, body: 'It’s already in the list, so you can pick it and keep one history.', ok: 'Use ' + d.name, no: 'Make “' + esc(n) + '”', key: false, onOk: () => use(d), onNo: () => openExForm('', { ...o, typoOk: true, preset: n, muscle: mu }) }); } }
@@ -6451,6 +6524,21 @@ function stateFromBackup(o) {
   const had = Object.keys(st.workouts).length;
   for (const [id, w] of Object.entries(st.workouts)) if (!okW(w)) delete st.workouts[id]; else if (!w.id) w.id = id;
   if (had && !Object.keys(st.workouts).length) return null; // another app's file: refuse it instead of replacing the log with nothing
+  // A hand-edited or damaged file: one null set or a split without lifts crashed every page (break test, 9 Dec).
+  const num = (v, max) => { v = v === null || v === '' ? NaN : +v; return v >= 0 && v <= max ? v : null; }, nm = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 40);
+  const day = /^\d{4}-\d{2}-\d{2}$/, soon = addDays(today(), 1);
+  for (const [id, w] of Object.entries(st.workouts)) {
+    if (w.date > soon) { delete st.workouts[id]; continue; }
+    w.splitName = nm(w.splitName) || 'Workout';
+    w.ex = w.ex.map(e => ({ ...e, name: nm(e.name), sets: e.sets.filter(obj).map(s => ({ ...s, w: num(s.w, 1000), r: num(s.r, 200) })) })).filter(e => e.name);
+  }
+  st.splits = st.splits.filter(sp => obj(sp) && sp.id && Array.isArray(sp.ex)).map(sp => ({ ...sp, name: nm(sp.name) || 'Workout', ex: sp.ex.filter(e => obj(e) && nm(e.name)).map(e => ({ ...e, name: nm(e.name) })) }));
+  st.rotation = st.rotation.filter(id => st.splits.some(sp => sp.id === id));
+  for (const [d, v] of Object.entries(st.weights)) if (!day.test(d) || d > soon || !obj(v) || !(num(v.w, 700) > 0)) delete st.weights[d];
+  for (const [d, v] of Object.entries(st.steps)) if (!day.test(d) || d > soon || num(v, 200000) == null) delete st.steps[d];
+  if (st.profile.unit !== 'lb') st.profile.unit = 'kg';
+  const fp = freshState().profile; st.profile.name = nm(st.profile.name);
+  for (const [k, max] of [['stepGoal', 100000], ['weeklyTarget', 7], ['defaultRest', 1800], ['heightCm', 260]]) if (st.profile[k] != null && num(st.profile[k], max) == null) st.profile[k] = fp[k];
   // Owner-only extras (feedback inbox, lift renames, plates-only) stay with the owner's account, not whoever restores the file.
   if (!(S && S.profile && S.profile.owner)) { delete st.profile.owner; delete st.profile.legacy; }
   st.imported = true; return st;
@@ -6502,10 +6590,10 @@ TEMPLATES.pplul.s = [...TEMPLATES.ppl.s, ...TEMPLATES.ul.s];
 // First sign-in for new people: a short, required intro (Job, 15 Oct). Home Screen first, then what Job’s Done does,
 // then the few things it needs: you, your goal, your experience, a look, a plan.
 let OB = null;
-const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'About you', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
+const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'Your weight', unit: 'Units', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
 // Nov 2026 (Job): open with the problem, ask, build the plan, and ask for the account last. Signed-in people (tester, an account with no data yet) skip the account step.
 const obNeedAccount = () => HOSTED && !USER && !DEMO;
-const obSteps = () => ['hook', 'gender', 'you', 'goal', 'why', 'days', 'exp', 'where', 'block', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
+const obSteps = () => ['hook', 'gender', 'goal', 'why', 'days', 'exp', 'where', 'block', 'unit', 'you', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
 let OB_STEPS = []; // set by renderWelcomePublic; moving from another app is part of the plan step
 const OB_BLOCK = { next: ['Not knowing what to do next', 'Every set shows the weight and reps to beat', 'Targets on every set'], progress: ['Not seeing progress', 'PRs and charts show each lift going up', 'PRs and charts for every lift'], habit: ['Showing up every week', 'A weekly goal, streaks and friends who see you train', 'A weekly goal and streaks'], start: ['Not sure where to start', 'A plan built for your days and experience', 'A plan you can start today'] };
 // The answers live on this phone until the account exists, so closing Safari halfway doesn't lose them.
@@ -6665,18 +6753,19 @@ function obBody(k) {
   }
   if (k === 'block') return `<h1 class="ob-t">What gets in the way most?</h1><p class="sec ob-s">Pick the one that sounds most like you.</p>
     <div class="tmpl">${Object.entries(OB_BLOCK).map(([b, [n, d]]) => `<button data-block="${b}" class="${OB.block === b ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
-  if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready${OB.name ? ', ' + esc(OB.name) : ''}. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
+  if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
+    <div class="field"><label for="ob-name">First name <span class="cap">(optional, friends see it)</span></label><input class="input" id="ob-name" maxlength="40" value="${esc(OB.name || '')}" autocomplete="given-name" autocapitalize="words"></div>
     <div class="field"><label for="ob-em">Email</label><input class="input" id="ob-em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(OB.email || '')}"></div>
     <div class="field"><label for="ob-pw">Password</label><div class="pw-wrap"><input class="input" id="ob-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye link" id="ob-eye" aria-label="Show password">Show</button></div></div>
     <label class="g2 row cap si-age"><input type="checkbox" id="ob-age" class="cbox"><span>I’m 13 or older and I agree to the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</span></label>
     <input id="ob-web" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
     <p class="m0 cap">You stay signed in. Two-step sign-in is optional in Me → Account.</p>`;
-  if (k === 'you') return `<h1 class="ob-t">About you</h1><p class="sec ob-s">Used for your progress charts. Only you can see it.</p>
-    <div class="field"><label for="ob-name">First name</label><input class="input" id="ob-name" maxlength="40" value="${esc(OB.name)}" placeholder="What should we call you?" autocomplete="given-name"></div>
-    <div class="field"><span class="lbl">Units</span><div class="seg"><button data-unit="kg" class="${OB.unit === 'kg' ? 'on' : ''}">kg</button><button data-unit="lb" class="${OB.unit === 'lb' ? 'on' : ''}">lb</button></div></div>
+  if (k === 'unit') return `<h1 class="ob-t">Kilos or pounds?</h1><p class="sec ob-s">For every weight you log. You can switch later in Me.</p>
+    <div class="tmpl">${[['kg', 'Kilograms', 'kg'], ['lb', 'Pounds', 'lb']].map(([u, n, d]) => `<button data-unit="${u}" class="${OB.unit === u ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
+  // Name and height moved out (Dec 2026 reel): name is asked with the account, height lives in Me.
+  if (k === 'you') return `<h1 class="ob-t">What do you weigh?</h1><p class="sec ob-s">Both optional. They start your body weight chart. Only you can see them.</p>
     <div class="grid2"><div class="field"><label for="ob-w">Weight today (${OB.unit})</label><input class="input num" id="ob-w" inputmode="decimal" value="${esc(OB.w)}" placeholder="Optional"></div>
-    <div class="field"><label for="ob-gw">Goal weight (${OB.unit})</label><input class="input num" id="ob-gw" inputmode="decimal" value="${esc(OB.gw)}" placeholder="Optional"></div></div>
-    <div class="field"><label for="ob-h">Height (cm)</label><input class="input num" id="ob-h" inputmode="decimal" value="${esc(OB.h)}" placeholder="Optional"></div>`;
+    <div class="field"><label for="ob-gw">Goal weight (${OB.unit})</label><input class="input num" id="ob-gw" inputmode="decimal" value="${esc(OB.gw)}" placeholder="Optional"></div></div>`;
   if (k === 'gender') return `<h1 class="ob-t">First, what’s your gender?</h1><p class="sec ob-s">Only you can see this.</p>
     <div class="tmpl">${OB_GENDER.map(([g, n]) => `<button data-gender="${g}" class="${OB.gender === g ? 'on' : ''}"><b>${n}</b></button>`).join('')}</div>`;
   if (k === 'why') { const g = (OB_GOALS[OB.goal] || OB_GOALS.muscle)[0].toLowerCase();
@@ -6760,7 +6849,7 @@ function renderWelcomePublic() {
     <div class="ob-body stack${OB.dir ? (OB.dir > 0 ? ' ob-in' : ' ob-in-back') : ''}" data-k="${k}"><div class="ob-eb">Step ${OB.step + 1} of ${OB_STEPS.length} · ${OB_NAMES[k]}</div>${obBody(k)}</div>
     <div class="ob-foot"><div class="ob-err cap" id="ob-err"></div><button class="mh52 f17 btn primary block" id="ob-next">${next}</button>${alt}</div></main>`;
   const q = x => $('#app').querySelector(x), qa = x => $('#app').querySelectorAll(x);
-  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; const n = f('#ob-name'); if (n != null) { OB.name = n; OB.w = f('#ob-w'); OB.gw = f('#ob-gw'); OB.h = f('#ob-h'); } };
+  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; for (const [id, key] of [['#ob-name', 'name'], ['#ob-w', 'w'], ['#ob-gw', 'gw']]) { const v = f(id); if (v != null) OB[key] = v; } };
   const go = d => { keep(); OB.step = Math.max(0, Math.min(OB_STEPS.length - 1, OB.step + d)); OB.dir = d; renderWelcomePublic(); OB.dir = 0; const sc = $('#screen'); if (sc) sc.scrollTop = 0;
     // Nov 2026: a short "building your plan" moment between the questions and the plan, the first time only.
     if (d > 0 && OB_STEPS[OB.step] === 'plan' && !OB.built) { OB.built = true; obBuilding(); } };
@@ -6774,7 +6863,7 @@ function renderWelcomePublic() {
   qa('[data-why]').forEach(b => b.onclick = () => { OB.why = b.dataset.why; renderWelcomePublic(); pickGo(); });
   qa('[data-try]').forEach(b => b.onclick = () => { OB.tried = (OB.tried || 0) + 1; try { SOUNDS.rest(); } catch (e) {} buzz(20); renderWelcomePublic(); });
   const ey = q('#ob-eye'); if (ey) ey.onclick = () => { const pw = q('#ob-pw'), show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; ey.textContent = show ? 'Hide' : 'Show'; ey.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); };
-  qa('[data-unit]').forEach(b => b.onclick = () => { keep(); OB.unit = b.dataset.unit; renderWelcomePublic(); });
+  qa('[data-unit]').forEach(b => b.onclick = () => { OB.unit = b.dataset.unit; renderWelcomePublic(); pickGo(); });
   qa('[data-goal]').forEach(b => b.onclick = () => { OB.goal = b.dataset.goal; if (OB.goal === 'strength' && OB.exp !== 'new') OB.exp = 'pro'; renderWelcomePublic(); pickGo(); });
   qa('[data-days]').forEach(b => b.onclick = () => { OB.days = +b.dataset.days; OB.plan = null; renderWelcomePublic(); pickGo(); });
   qa('[data-exp]').forEach(b => b.onclick = () => { OB.exp = b.dataset.exp; OB.plan = null; renderWelcomePublic(); pickGo(); });
@@ -6801,7 +6890,7 @@ function renderWelcomePublic() {
     if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
     if (k === 'why' && !OB.why) return err('Pick the one closest to your reason.');
     if (k === 'account') return obAccount(err);
-    if (k === 'you') { if (!OB.name) return err('Add your first name.'); const w = parseFloat(OB.w); if (OB.w && !(w > 20 && w < 700)) return err('That weight looks off. Fix it or leave it empty.'); }
+    if (k === 'you') { const bad = x => { const v = parseFloat(x); return x && !(v > 20 && v < 700); }; if (bad(OB.w) || bad(OB.gw)) return err('That weight looks off. Fix it or leave it empty.'); }
     if (!last) return go(1);
     obFinish();
   };
@@ -6810,7 +6899,7 @@ const pf0 = o => o.prefs || {};
 function obFinish() {
   S = freshState(); S.imported = true; S.profile.legacy = 0;
   const p = S.profile, num = x => { const v = parseFloat(x); return isNaN(v) ? null : v; };
-  p.name = OB.name.slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
+  p.name = (OB.name || '').slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
   const fresh = !!OB.ready; if (isStandalone() || fresh) p.a2hs = today(); p.block = OB.block || null;
   try { localStorage.removeItem('jd-ob'); } catch (e) {}
   if (fresh && pf0(OB).push && window.Notification && Notification.permission === 'granted') setTimeout(() => pushOn(), 1500);
@@ -6863,20 +6952,20 @@ function csvToWorkouts(text) {
   const map = {};
   for (const r of rows.slice(1)) {
     const raw = (r[c.date] || '').trim(), d = csvDate(raw);
-    if (!d) continue;
-    const sp = c.split >= 0 ? (r[c.split] || '').trim() || 'Workout' : 'Workout';
+    if (!d || d > addDays(today(), 1)) continue; // no date, or in the future (break test: 2099 went in)
+    const sp = c.split >= 0 ? (r[c.split] || '').trim().slice(0, 40) || 'Workout' : 'Workout';
     // Strong and Hevy give each workout's start time, so two "Push" sessions on one day stay two workouts.
     const key = d + '|' + sp + '|' + ((raw.match(/\d{1,2}:\d{2}(\s*[AP]M)?/i) || [''])[0]); const w = map[key] || (map[key] = { date: d, splitName: sp, ex: [], skipped: false });
-    const ex = (r[c.ex] || '').trim();
+    const ex = (r[c.ex] || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!ex) { if (/skip/i.test(r[c.note] || '')) w.skipped = true; continue; }
     let e = w.ex[w.ex.length - 1]; if (!e || e.name !== ex) { e = { name: ex, note: '', sets: [] }; w.ex.push(e); }
     // Strong and Hevy export pounds in a separate column; set types come as warmup/dropset/failure (Hevy) or W/D/F (Strong).
     const wkg = plainLb ? NaN : parseFloat(r[c.w]), wlb = parseFloat(r[plainLb ? c.w : c.lb]), wt = !isNaN(wkg) ? wkg : isNaN(wlb) ? NaN : Math.round(wlb / LB * 4) / 4, rp = parseInt(r[c.r], 10);
     const ty = (r[c.t] || '').trim().toLowerCase(), t = /^(w|warm)/.test(ty) ? 'warm' : /^(d|drop)/.test(ty) ? 'drop' : /^(f|fail)/.test(ty) ? 'fail' : /^(rest|rp$)/.test(ty) ? 'rp' : /^cluster/.test(ty) ? 'cl' : 'work';
-    const rpe = parseFloat(r[c.rpe]); e.sets.push({ w: isNaN(wt) ? null : wt, r: isNaN(rp) ? null : rp, t, ...(rpe >= 6 && rpe <= 10 ? { rpe } : {}) });
+    const rpe = parseFloat(r[c.rpe]); e.sets.push({ w: wt >= 0 && wt <= 1000 ? wt : null, r: rp >= 0 && rp <= 200 ? rp : null, t, ...(rpe >= 6 && rpe <= 10 ? { rpe } : {}) });
     const nt = c.note >= 0 ? (r[c.note] || '').trim() : ''; if (nt && !e.note) e.note = nt;
   }
-  return { list: Object.values(map), lb: plainLb || (c.w < 0 && c.lb >= 0) };
+  return { list: Object.values(map).filter(w => w.ex.length || w.skipped), lb: plainLb || (c.w < 0 && c.lb >= 0) };
 }
 function importCSVFile(file) {
   const rd = new FileReader();
@@ -7124,7 +7213,7 @@ const ACT = {
   setup: el => openSetup(el.dataset.name),
   wkAddEx: () => pickExercise(name => { A.ex.push(newExEntry(eqPref(name))); touchA(); const b = $('#wk .wk-body'); if (b) setTimeout(() => b.scrollTo({ top: b.scrollHeight, behavior: smooth() }), 50); }, { split: A && A.splitName }),
   // Undo instead of "Are you sure?" (Job, 4 Nov)
-  wkDiscard: () => { const was = A; if (A && A.atGym) atGymSet(false); A = null; REST = null; persist('jd/active'); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } render(); toast('Workout discarded', 6000, () => { if (A) return; A = was; persist('jd/active'); render(); openWk(); }); },
+  wkDiscard: () => { const was = A; if (A && A.atGym) atGymSet(false); ptLeave(); A = null; REST = null; persist('jd/active'); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } render(); toast('Workout discarded', 6000, () => { if (A) return; A = was; persist('jd/active'); render(); openWk(); }); },
   rest: el => { const d = +el.dataset.d; if (!REST) return; if (d === 0) REST = null; else { if (REST.paused) REST.left = Math.max(1, REST.left + d); else REST.end += d * 1000; REST.total = Math.max(REST.total + d, restLeft(), 1); } renderWorkout(); },
   restPause: () => { if (!REST) return; if (REST.paused) { REST.end = Date.now() + REST.left * 1000; REST.paused = false; } else { REST.left = restLeft(); REST.paused = true; } renderWorkout(); },
   soundSilent: el => { S.profile.soundSilent = !!el.dataset.k; persist('jd/meta'); if (!S.profile.soundSilent) { if (navigator.audioSession) try { navigator.audioSession.type = 'auto'; } catch (e) {} if (Sound.media) { try { Sound.media.pause(); } catch (e) {} Sound.media = null; } } Sound.unlock(); rerender(); },
@@ -7154,12 +7243,17 @@ const ACT = {
   idCard: () => { NAV.stack = [{ v: 'idcard' }]; render(); },
   rewards: () => { NAV.stack = [{ v: 'rewards' }]; render(); },
   idQR: () => qrSheet(),
-  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(JSON.parse(localStorage.getItem('jd-ptleft') || '[]').filter(x => x !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : []; trainWith(f, others, l); },
+  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(ptLeft().filter(x => x.id !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : [];
+    // Already in a different party (Job, 9 Dec sim): joining merged both on this phone only. Leave the old one first.
+    const cur = A && A.partyHost, other = A && partyIds().some(id => id !== f.id) && l && l.h && String(l.h) !== String(cur || (USER && USER.id));
+    if (!other) return trainWith(f, others, l);
+    const cn = ((((FRIENDS || []).find(x => x.id === cur) || {}).card || {}).n || '').split(' ')[0], hn = cur === (USER && USER.id) ? 'your' : cn ? esc(cn) + '’s' : 'this', n = esc(((f.card || {}).n || 'their').split(' ')[0]);
+    confirmSheet({ title: `Leave ${hn} party?`, body: `You’ll join ${n}’s party instead. Your sets stay in this workout.`, ok: `Join ${n}`, key: null, onOk: () => { ptLeave(); if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; A.gone = []; } trainWith(f, others, l); } }); },
   partyFold: () => { if (!A) return; A.partyOpen = !A.partyOpen; touchA(); renderWorkout(); },
   noRush: () => { if (!A || !A.turns) return; A.calm = !A.calm; if (A.calm) REST = null; touchA(); statSync(); renderWorkout(); toast(A.calm ? 'No rush. No rest timer and no pings, just whose turn it is.' : 'No rush off'); },
   turnsToggle: () => { if (!A) return; A.turns = !A.turns; delete A.turnSkip; TURN_WAS = null; touchA(); statSync(); renderWorkout(); toast(A.turns ? 'Taking turns. Friends on the same lift go one after another.' : 'Turns off'); },
   turnSkip: el => { if (!A) return; const ts = turnState(); if (!ts || !ts.now || ts.now.id !== el.dataset.id) return; const k = A.turnSkip && A.turnSkip.cur === ts.lift ? A.turnSkip.k : {}; k[ts.now.id] = (k[ts.now.id] || 0) + 1; A.turnSkip = { cur: ts.lift, k }; touchA(); turnWatch(); renderWorkout(); },
-  partnerEnd: () => confirmSheet({ title: 'Leave the party?', body: 'Your sets stay in this workout. You can rejoin while they’re still training.', ok: 'Leave', danger: true, key: null, onOk: () => ACT.partnerLeave() }),
+  partnerEnd: () => confirmSheet({ title: 'Leave the party?', body: 'Your sets stay in this workout. To come back, someone in the party has to invite you again.', ok: 'Leave', danger: true, key: null, onOk: () => ACT.partnerLeave() }),
   sameRest: () => { if (!A) return; A.sameRest = !A.sameRest; touchA(); statSync(); renderWorkout(); toast(A.sameRest ? `Everyone rests ${fmtRest(A.restAll || restFor((curLift() || A.ex[0] || {}).name || ''))}` : 'Everyone uses their own rest'); },
   waitMe: () => { if (!A) return; A.wait = !A.wait; touchA(); statSync(); renderWorkout(); toast(A.wait ? 'Turns skip you until you’re back' : 'You’re back in the turns'); },
   goFirst: () => { if (!A) return; A.goFirst = Date.now(); delete A.turnSkip; touchA(); statSync(); renderWorkout(); toast('You go first next set'); },
@@ -7171,7 +7265,7 @@ const ACT = {
   recoveryNew: () => confirmSheet({ title: 'Make a new recovery code?', body: 'Your old code stops working.', ok: 'Make new code', key: null, onOk: () => recoverySheet(false) }),
   spotMe: () => { if (!A || !partyIds().length) return; if (Date.now() - (A.sm || 0) < 30000) return toast('Asked already. Give them a moment.'); A.sm = Date.now(); touchA(); statSync(); toast('Asked your party for a spot'); },
   ptReact: el => { if (!A || !PT_RX.includes(el.dataset.k)) return; A.rx = { e: el.dataset.k, to: el.dataset.id, at: Date.now() }; touchA(); statSync(); toast(`Sent ${el.dataset.k}`); },
-  partnerLeave: () => { try { localStorage.setItem('jd-ptleft', JSON.stringify(partyIds())); } catch (e) {} if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; touchA(); statSync(); } setPartyNext(null); openWk(); toast('Training on your own'); },
+  partnerLeave: () => { ptLeave(); if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; touchA(); statSync(); } setPartyNext(null); openWk(); toast('Training on your own'); },
   partyAdd: () => partyAddSheet(),
   inbox: () => inboxSheet(),
   gymBoardOn: el => { S.profile.gymBoard = el.checked; persist('jd/meta'); statSync(); toast(el.checked ? 'Your name shows on your gym’s board' : 'You show as “A member”'); },
@@ -7240,20 +7334,20 @@ let tapEl = null, tapAt = 0;
 const IN = {
   cmpDate: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value < today()) { NAV.stack[NAV.stack.length - 1].d = el.value; rerender(); } },
   viewDay: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value)) setViewDay(el.value); },
-  spName: (el, live) => { const sp = splitById(el.dataset.id); const v = el.value.trim(); if (!v) return; sp.name = v; Object.values(S.workouts).forEach(w => { if (w.splitId === sp.id) w.splitName = v; }); persist('jd/meta', ...(live ? [] : allPaths().filter(p => p.startsWith('months/')))); },
-  spEx: el => { const sp = splitById(el.dataset.id), e = sp.ex[+el.dataset.i], f = el.dataset.f; if (f === 'note') e.note = el.value; else { const v = parseInt(el.value, 10); if (!isNaN(v) && v >= 0) e[f] = v; if (e.repMax < e.repMin) e.repMax = e.repMin; } persist('jd/meta'); },
+  spName: (el, live) => { const sp = splitById(el.dataset.id); const v = el.value.trim().slice(0, 40); if (!v) return; sp.name = v; Object.values(S.workouts).forEach(w => { if (w.splitId === sp.id) w.splitName = v; }); persist('jd/meta', ...(live ? [] : allPaths().filter(p => p.startsWith('months/')))); },
+  spEx: el => { const sp = splitById(el.dataset.id), e = sp.ex[+el.dataset.i], f = el.dataset.f; if (f === 'note') e.note = el.value.slice(0, 200); else { const v = parseInt(el.value, 10); if (v >= 1 && v <= (f === 'sets' ? 20 : 100)) e[f] = v; /* 9999 sets built 9999 rows (break test) */ if (e.repMax < e.repMin) e.repMax = e.repMin; } persist('jd/meta'); },
   profT: el => { const v = el.value.trim().slice(0, 30); if (v) { S.profile.name = v; persist('jd/meta'); } },
-  profW: el => { const v = parseFloat(el.value); S.profile.goalW = !isNaN(v) && v > 0 ? Math.round(toKg(v) * 100) / 100 : null; persist('jd/meta'); },
-  repR: el => { const r = (S.profile.repRange || [null, null]).slice(); r[+el.dataset.rr] = +el.value || null; const o = { lo: r[0], hi: r[1] }; fixRR(o, 'lo', 'hi'); S.profile.repRange = o.lo && o.hi ? [o.lo, o.hi] : o.lo || o.hi ? [o.lo, o.hi] : null; persist('jd/meta'); rerender(); },
+  profW: el => { const v = toKg(parseFloat(el.value)); S.profile.goalW = v > 20 && v < 700 ? Math.round(v * 100) / 100 : null; persist('jd/meta'); },
+  repR: el => { const r = (S.profile.repRange || [null, null]).slice(); r[+el.dataset.rr] = +el.value >= 1 && +el.value <= 100 ? Math.round(+el.value) : null; const o = { lo: r[0], hi: r[1] }; fixRR(o, 'lo', 'hi'); S.profile.repRange = o.lo && o.hi ? [o.lo, o.hi] : o.lo || o.hi ? [o.lo, o.hi] : null; persist('jd/meta'); rerender(); },
   remindBag: el => { if (!S.profile.remind) return; const v = el.value.trim().replace(/\s+/g, ' ').slice(0, 60); if (v) S.profile.remind.bag = v; else delete S.profile.remind.bag; persist('jd/meta'); toast(v ? 'Your bag list comes with the reminder.' : 'Bag list removed'); },
   remindAt: el => { if (!/^\d\d:\d\d$/.test(el.value) || !S.profile.remind) return; S.profile.remind.at = el.value; S.profile.remind.tz = myTz(); persist('jd/meta'); toast('Reminder moved to ' + hm12(el.value) + '.'); },
-  uniRest: el => { S.profile.uniRest = +el.value; persist('jd/meta'); },
-  prof: el => { const v = parseInt(el.value, 10); if (!isNaN(v) && v > 0) { S.profile[el.dataset.f] = v; persist('jd/meta'); } },
-  wkDate: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; if (!/^\d{4}-\d{2}-\d{2}$/.test(el.value)) return; const old = monthPath(w.date); w.date = el.value; if (old !== monthPath(w.date)) tomb(old, w.id); invalidate(); persist(old, monthPath(w.date)); rerender(); },
+  uniRest: el => { if (!(+el.value >= 0)) return; S.profile.uniRest = +el.value; persist('jd/meta'); },
+  prof: el => { const v = parseInt(el.value, 10); if (v > 0 && v <= 3600) { S.profile[el.dataset.f] = v; persist('jd/meta'); } },
+  wkDate: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; if (!/^\d{4}-\d{2}-\d{2}$/.test(el.value) || el.value > today()) return; const old = monthPath(w.date); w.date = el.value; if (old !== monthPath(w.date)) tomb(old, w.id); invalidate(); persist(old, monthPath(w.date)); rerender(); },
   wkDur: el => { const w = curWk(), m = parseInt(el.value, 10); if (!(m > 0 && m < 1440)) return; if (!w.start) w.start = parseYmd(w.date).getTime() + 18 * 36e5; w.end = w.start + m * 6e4; invalidate(); persist(monthPath(w.date)); },
   wkSplit: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const sp = splitById(el.value); w.splitId = sp.id; w.splitName = sp.name; invalidate(); persist(monthPath(w.date)); rerender(); },
   wkNote: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; w.note = el.value; persist(monthPath(w.date)); },
-  wsSet: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const s = w.ex[+el.dataset.e].sets[+el.dataset.s]; const v = parseFloat(el.value); if (el.dataset.f === 'w') s.w = isNaN(v) ? null : Math.round(toKg(v) * 1000) / 1000; else s.r = isNaN(v) ? null : Math.round(v); invalidate(); persist(monthPath(w.date)); },
+  wsSet: el => { const t = NAV.stack[NAV.stack.length - 1], w = S.workouts[t.id]; const s = w.ex[+el.dataset.e].sets[+el.dataset.s]; const v0 = parseFloat(el.value), v = v0 >= 0 && v0 <= NUM_MAX(el.dataset.f) ? v0 : NaN; if (el.dataset.f === 'w') s.w = isNaN(v) ? null : Math.round(toKg(v) * 1000) / 1000; else s.r = isNaN(v) ? null : Math.round(v); invalidate(); persist(monthPath(w.date)); },
   sumNote: el => { A.note = el.value; A.touched = Date.now(); persist('jd/active'); },
   sumUpd: el => { A.updSplit = el.checked; },
   wlFile: el => { const f = el.files && el.files[0]; if (f) restoreFile(f, false); el.value = ''; },
@@ -7579,7 +7673,9 @@ function renderSignIn(stage = 'start', email = '', msg = '') {
     <div class="tc cap legal"><a href="about.html" target="_blank" rel="noopener">About</a> · <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a></div>
   </div></main>`;
   const shownAt = Date.now();
-  { const gb = $('#si-guest'); if (gb) gb.onclick = () => guestStart(); }
+  { const gb = $('#si-guest'); if (gb) gb.onclick = () => { if (guestStart()) return; // unreadable log on the phone: the button did nothing (break test, 9 Dec)
+    try { localStorage.setItem(GUEST_KEY + ':unread', localStorage.getItem(GUEST_KEY) || ''); localStorage.removeItem('jd-guest'); } catch (e) {}
+    toast('The log on this phone couldn’t be read. Start again, or sign in.', 4000); renderWelcomePublic(); }; }
   const m = (t, ok) => { const e = $('#si-msg'); e.textContent = t; e.style.color = ok ? 'var(--text2)' : 'var(--neg)'; };
   const emailOk = () => { const em = $('#si-email').value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) { m('Enter your email address.'); return null; } return em; };
   // Typo in the email domain (gmial.com): one tap fixes it (5 Nov)
