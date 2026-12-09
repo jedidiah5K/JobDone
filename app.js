@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v247';
+const NEWS_ID = '2026-12-v248';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Party fixes', 'Joining a second party asks before you leave the first. Friends who were invited but never joined aren’t on your card or post, and can’t end up running the party.'],
   ['One post per party', 'When you train together, the feed shows one card for the whole party, with everyone’s final numbers. Tap under it to see each person’s own post. Friends who finish first, or only do bodyweight moves, stay on your team card.'],
   ['Tidier screens', 'Spacing and corners are more even on every page. The intro asks one thing per screen and only asks your name when you save your plan.'],
   ['Calmer parties', 'If you leave a party, a friend has to invite you again. Pop-ups and messages now wait their turn instead of piling up. Team cards fit everyone, up to six, in every theme, including friends who left partway.'],
@@ -1812,7 +1813,7 @@ function myStat() {
   while ((per[x] || 0) >= goal || rw.has(x)) { if ((per[x] || 0) >= goal) k++; x = addDays(x, -7); }
   const s = { d: T, w: m, tr: ws.filter(w => w.date === T).map(w => String(w.splitName || 'Workout').slice(0, 30)).slice(0, 3), rest: S.profile.restDay === T ? 1 : 0, wd: per[m] || 0, wg: goal, k, o: -new Date().getTimezoneOffset() };
   if (SO().nn) s.nn = true; const gs = myGameStat(); if (gs) s.g = gs; const pf = S.profile.pf; if (pf && pf.d === T && Date.now() - pf.at < 6 * 36e5) s.pf = pf;
-  const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
+  const lv = GAME_ON && liveStat(); if (lv) { s.lv = lv; if (s.pf && JSON.stringify(s).length > 1300) delete s.pf; /* a live party gets every lift first */ while (lv.xs.length && JSON.stringify(s).length > 1300) { lv.xs.pop(); lv.ss.length = lv.xs.length; } } return s;
 }
 let STAT_SENT = '';
 function statSync() {
@@ -1918,7 +1919,7 @@ const IC = {
 };
 // A round face: their card photo, or their first letter on their theme colour.
 function face(name, photo, t, cls = '') {
-  return idPhotoOk(photo) ? `<img class="av ${cls}" alt="" src="${photo}">` : `<span class="av av-l ${cls}" style="--avc:${(ID_LOOK[ID_LEVELS[t] ? t : 'mono'] || ID_LOOK.mono).acc}">${esc((name || '?').trim().charAt(0).toUpperCase())}</span>`;
+  return idPhotoOk(photo) ? `<img class="av ${cls}" alt="" src="${photo}">` : `<span class="av av-l ${cls}" style="--avc:${(ID_LOOK[ID_LEVELS[t] ? t : 'mono'] || ID_LOOK.mono).acc}">${pInit(name)}</span>`;
 }
 const myFace = (cls = '') => face(S.profile.name || 'You', ID_PHOTO, theme(), cls);
 const agoShort = t => { const m = Math.max(1, Math.round((Date.now() - new Date(t).getTime()) / 60000)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h'; };
@@ -1928,11 +1929,12 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.classList &
 // One team post (Job, 9 Dec): a party's workout posts fold into one card. The last one posted is on top, since it has
 // everyone's final numbers; the others open underneath.
 const piOf = p => p.kind === 'stamp' && p.body && Array.isArray(p.body.pi) ? p.body.pi : null;
+const poWin = p => { const e = new Date(p.at).getTime(); return [+p.body.s0 || e - 3 * 36e5, e]; }; // workout start to post time
 function feedHTML(posts) {
   const used = new Set();
   return posts.map(p => {
     if (used.has(p)) return ''; const pi = piOf(p); if (!pi) return postHTML(p);
-    const t = new Date(p.at).getTime(), g = posts.filter(q => !used.has(q) && piOf(q) && pi.includes(q.user_id) && piOf(q).includes(p.user_id) && Math.abs(new Date(q.at).getTime() - t) < 6 * 36e5);
+    const [a0, a1] = poWin(p), g = posts.filter(q => { if (used.has(q) || !piOf(q) || !pi.includes(q.user_id) || !piOf(q).includes(p.user_id)) return false; const [b0, b1] = poWin(q); return a0 <= b1 && b0 <= a1; }); // same people, workouts that overlapped
     g.forEach(q => used.add(q)); if (g.length < 2) return postHTML(p);
     const main = g.slice().sort((a, b) => new Date(b.at) - new Date(a.at))[0], rest = g.filter(q => q !== main), k = 'g' + main.id;
     const lbl = rest.length > 1 ? `See everyone’s posts (${rest.length})` : USER && rest[0].user_id === USER.id ? 'See your post' : `See ${esc(String(rest[0].n || 'Friend').split(' ')[0])}’s post`;
@@ -2325,7 +2327,7 @@ function stampBody(id, o = {}) {
   if (o.c) body.c = String(o.c).slice(0, 80);
   const noW = !!SO().noW; if (noW) { delete body.v; delete body.h; } // Show my weights off: just the workout
   const tm = !noW && teamRows(d.w, d.vol); if (tm) { body.pt = tm.rows.slice(0, 6).map(r => [r.n === 'You' ? '' : r.n.slice(0, 20), r.v ? dvol(r.v) + ' ' + U() : plural(r.s, 'set')]); body.tv = dvol(tm.tot) + ' ' + U(); }
-  if (d.w.party && d.w.party.length && USER) body.pi = [USER.id, ...d.w.party.map(x => x.id)].slice(0, 7); // lets the feed fold a party's posts into one // party post (Job, 21 Nov)
+  if (d.w.party && d.w.party.length && USER) { body.pi = [USER.id, ...d.w.party.map(x => x.id)].slice(0, 7); body.s0 = +d.w.start || 0; } // lets the feed fold a party's posts into one // party post (Job, 21 Nov)
   if (o.ex) body.ex = d.w.ex.slice(0, 10).map(e => { const t = topSet(e.sets); return [String(e.name).slice(0, 32), t && !noW ? setStr(t) : '']; });
   return body;
 }
@@ -3786,7 +3788,7 @@ function partyStreak(id) {
 function partySum(d) {
   const P = partyAll();
   if (!P.length) return '';
-  const rows = P.map(m => { const l = liveOf((FRIENDS || []).find(x => x.id === m.id)); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
+  const rows = P.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), pf = pfOf(f); return l && lvParty(l).includes(USER.id) ? [m.n, +l.v || 0, +l.n || 0, l.xs || [], m.id] : pf ? [m.n, +pf.v || 0, +pf.n || 0, [], m.id] : m.s ? [m.n, m.v || 0, m.s, [], m.id] : null; }).filter(Boolean);
   if (!rows.length) return '';
   const both = [...new Set(A.ex.filter(e => e.sets.some(x => x.done)).map(e => baseName(e.name)))].filter(x => rows.some(r => r[3].includes(x.slice(0, 26))));
   const li = (n, v, c, id) => { const st = id ? partyStreak(id) : null; return `<div class="li"><div class="grow"><div class="t ell">${esc(n)}</div>${st && st.n > 1 ? `<div class="s cap">${st.n} workouts together${st.k > 1 ? ` · ${st.k} weeks in a row` : ''}</div>` : ''}</div><span class="num cap">${dvol(v)} ${U()} · ${plural(c, 'set')}</span></div>`; };
@@ -3858,7 +3860,8 @@ function turnWatch(ticked) {
 }
 // The order from whoever is up now: pick, count their set, pick again (so set counts and ties play out the same way)
 function turnQueue(ts) { let ppl = ts.ppl.map(x => ({ ...x })); const out = []; for (let i = 0; i < ppl.length * 2 && out.length < ppl.length; i++) { const n = turnPick(ppl); if (!n) break; if (!out.some(x => x.id === n.id)) out.push(n); n.c++; } return out; }
-const pInit = n => esc(String(n || '?').trim().charAt(0).toUpperCase());
+// First letter, digit or emoji (Job, 9 Dec sim): a name like "<Zoë>" showed "<", and an emoji was cut in half.
+function pInit(n) { const m = String(n || '').match(/\p{L}|\p{N}|\p{Extended_Pictographic}/u); return esc(m ? m[0].toUpperCase() : '?'); }
 // The turn sits in a bar at the bottom of the workout (Job, 14 Nov), above the rest timer when one is running.
 function turnDock() {
   if (!A || !A.turns) return '';
@@ -3933,7 +3936,7 @@ function partyPrune() {
   if (back.length && A.party.length < PARTY_MAX) { A.party = mergeParty(A.party, back.map(pName)); A.gone = (A.gone || []).filter(g => !back.some(f => f.id === g.id)); touchA(); statSync(); toastLater(`${esc(pName(back[0]).n.split(' ')[0])} joined`); }
   if (came.length && !gone.length) { touchA(); if (partyHostId() === USER.id) toastLater(`${esc(String(came[0]).split(' ')[0])}${came.length > 1 ? ` and ${came.length - 1} more` : ''} joined`); } // the host hears who's in
   if (!gone.length) return;
-  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...partyIds()].sort()[0]; if (A.partyHost === USER.id) toastLater('You’re running the party now'); } // the host left: lowest id takes over
+  if (A.party.length && !A.party.some(p => p.id === A.partyHost) && A.partyHost !== USER.id) { A.partyHost = [USER.id, ...A.party.filter(p => p.in).map(p => p.id)].sort()[0]; if (A.partyHost === USER.id) toastLater('You’re running the party now'); } // the host left: lowest id of those who joined takes over (someone only invited can't run it)
   if (!A.party.length) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; }
   touchA(); statSync(); toastLater(`${esc(String(gone[0]).split(' ')[0])}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''} ${fin.length === gone.length ? (gone.length > 1 ? 'finished' : 'finished their workout') : 'left the party'}`);
 }
@@ -4719,7 +4722,8 @@ function saveWorkout() {
   const d = summaryData(); if (!d.sets) return;
   const planned = A.ex.reduce((a, e) => a + e.sets.filter(s => s.t !== 'warm').length, 0);
   const w = { id: A.id, date: A.date || ymd(new Date(A.start)), splitId: A.splitId, splitName: A.splitName, start: A.start, end: A.endAt || Date.now(), note: A.note || '', energy: A.energy || null, src: 'native', planned, ex: d.ex.map(e => ({ name: e.name, note: e.note || '', sets: e.sets, ...(e.ss ? { ss: 1 } : {}) })) };
-  const P = partyAll();
+  // Invited but never joined (Job, 9 Dec sim): not on the card, the post or your trained-together count.
+  const P = partyAll().filter(m => { const f = (FRIENDS || []).find(x => x.id === m.id); return m.in || +m.s > 0 || liveOf(f) || pfOf(f); });
   if (A.gym) w.gym = A.gym; if (P.length) { w.party = P.map(m => { const f = (FRIENDS || []).find(x => x.id === m.id), l = liveOf(f), pf = !l && pfOf(f); return { id: m.id, n: m.n, ...(l ? { v: +l.v || 0, s: +l.n || 0 } : pf ? { v: +pf.v || 0, s: +pf.n || 0 } : m.s ? { v: m.v || 0, s: m.s } : {}) }; }); S.profile.joint = [...(S.profile.joint || []), w.date].slice(-200); } setPartyNext(null);
   S.workouts[w.id] = w;
   if (A.practice) { PRACTICE_W = w.id; A = null; REST = null; invalidate(); NAV.tab = 'today'; NAV.stack = []; render(); return showRecap(w.id); }
@@ -7208,7 +7212,12 @@ const ACT = {
   idCard: () => { NAV.stack = [{ v: 'idcard' }]; render(); },
   rewards: () => { NAV.stack = [{ v: 'rewards' }]; render(); },
   idQR: () => qrSheet(),
-  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(ptLeft().filter(x => x.id !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : []; trainWith(f, others, l); },
+  joinFriend: el => { try { localStorage.setItem('jd-ptleft', JSON.stringify(ptLeft().filter(x => x.id !== el.dataset.id))); } catch (e) {} const f = (FRIENDS || []).find(x => x.id === el.dataset.id); if (!f) return; const l = liveOf(f), others = l ? (FRIENDS || []).filter(x => x.id !== f.id && lvParty(l).includes(x.id)) : [];
+    // Already in a different party (Job, 9 Dec sim): joining merged both on this phone only. Leave the old one first.
+    const cur = A && A.partyHost, other = A && partyIds().some(id => id !== f.id) && l && l.h && String(l.h) !== String(cur || (USER && USER.id));
+    if (!other) return trainWith(f, others, l);
+    const cn = ((((FRIENDS || []).find(x => x.id === cur) || {}).card || {}).n || '').split(' ')[0], hn = cur === (USER && USER.id) ? 'your' : cn ? esc(cn) + '’s' : 'this', n = esc(((f.card || {}).n || 'their').split(' ')[0]);
+    confirmSheet({ title: `Leave ${hn} party?`, body: `You’ll join ${n}’s party instead. Your sets stay in this workout.`, ok: `Join ${n}`, key: null, onOk: () => { ptLeave(); if (A) { delete A.party; delete A.partyHost; delete A.turns; delete A.turnSkip; A.gone = []; } trainWith(f, others, l); } }); },
   partyFold: () => { if (!A) return; A.partyOpen = !A.partyOpen; touchA(); renderWorkout(); },
   noRush: () => { if (!A || !A.turns) return; A.calm = !A.calm; if (A.calm) REST = null; touchA(); statSync(); renderWorkout(); toast(A.calm ? 'No rush. No rest timer and no pings, just whose turn it is.' : 'No rush off'); },
   turnsToggle: () => { if (!A) return; A.turns = !A.turns; delete A.turnSkip; TURN_WAS = null; touchA(); statSync(); renderWorkout(); toast(A.turns ? 'Taking turns. Friends on the same lift go one after another.' : 'Turns off'); },
