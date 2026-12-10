@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v256';
+const NEWS_ID = '2026-12-v257';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Friends, tidied', 'Friends training now show as training, not “Nothing yet today”. Names sit under faces, a green dot means someone is training, and long names stay on one line. What friends see moved to Settings, next to a new Updates check.'],
   ['Monthly report, redone', 'Each month now opens as its own page with clear sections: at a glance, volume, records, muscles and body. Your year card got the same look as the other share cards, and every theme now lines up to the pixel.'],
   ['Me and Settings', 'Your ID card, streak and progress charts now live together under Me. Tap the streak to see a calendar of every day you trained. All the settings moved to their own Settings tab.'],
   ['Fits small phones', 'On small screens with large text, the tick button, Progress tabs and Rewards stamps stay on screen. Split settings and step counts only take sensible numbers, and the greeting uses your first name.'],
@@ -1863,6 +1864,7 @@ function frStatus(f) {
   const s = f.stat, T = frToday(s), wk = frWeek(s), plus = t => t + (wk ? ' · ' + wk : '');
   if (f.at_gym) return { c: 'gym', t: `At ${f.at_gym} · ${atGymAgo(f.at_since)}` };
   if (!s) return { c: '', t: '' };
+  if (s.lv && Date.now() - (+s.lv.at || 0) < 45 * 6e4) return { c: 'gym', t: 'Training now · ' + String(s.lv.sp || 'Workout') }; // live: never 'Nothing yet' + Nudge
   if (s.d === T && Array.isArray(s.tr) && s.tr.length) return { c: 'done', t: plus('Trained · ' + s.tr.map(String).join(', ')) };
   if (s.d === T && s.rest) return { c: 'rest', t: plus('Rest day') };
   if (wk && s.wd >= s.wg) return { c: 'rest', t: 'Week done · ' + wk };
@@ -1968,7 +1970,7 @@ function postOne(p) {
     return `<p class="po-cm">${who(own ? myFace('xs') : face(c.n, cf && !(cf.card || {}).hidden ? cf.photo : null, cf ? (cf.card || {}).t : 'mono', 'xs'))}<span>${who(`<b>${esc(own ? 'You' : c.n || 'Friend')}</b>`)} ${esc(c.b)}</span></p>`; }).join('');
   const ph2 = new Date(p.at); const tod = todOf(ph2.getHours() + ph2.getMinutes() / 60); // Summit cards take the sky of when it was posted
   const pth = THEMES.some(x => x.k === b.th) ? b.th : mine ? theme() : (THEMES.some(x => x.k === t) ? t : theme());
-  return `<article class="card po po2 po-t-${pth} po-${tod}${p.kind === 'stamp' ? ' po-stamp' : ''}">
+  return `<article class="card po po2 po-t-${pth} po-${tod}${p.kind === 'stamp' ? ' po-stamp' : ''}${said ? ' po-said' : ''}">
     <header class="po-h">${mine ? myFace() : face(p.n, p.ph || (fr && !(fr.card || {}).hidden ? fr.photo : null), t)}<div class="grow"><b class="ell">${esc(who)}</b><span>${sub}</span></div><button class="icon-btn po-more" data-a="postMenu" data-k="${p.id}" aria-label="More" title="More">${I.more || '···'}</button></header>
     ${ph}<div class="po-b">${wk}${cap}</div>
     <footer class="po-f"><div class="po-acts"><button class="po-act${p.mine ? ' on' : ''}" data-a="postRxOpen" data-k="${p.id}" aria-label="React" title="React">${p.mine ? `<span class="po-mine">${p.mine}</span>` : IC.smile}</button><button class="po-act" data-a="postComments" data-k="${p.id}" aria-label="Comments" title="Comments">${IC.chat}${cm.length ? `<b class="num">${cm.length}</b>` : ''}</button><button class="po-act" data-a="postShare" data-k="${p.id}" aria-label="Share" title="Share">${IC.share}</button><span class="grow"></span>${sum}</div>
@@ -1980,7 +1982,7 @@ function postOne(p) {
 // Faces row: everyone, with a ring for today's status (green at the gym, accent trained, dashed resting).
 function frFaces(list) {
   return `<div class="fr-faces" role="list">${list.map(f => { const c = f.card || {}, st = frStatus(f);
-    return `<button class="fr-face" role="listitem" data-a="friendOpen" data-k="${esc(f.id)}" aria-label="${esc((c.n || 'Friend').split(' ')[0])}, ${st.c === 'gym' ? 'at the gym' : st.c === 'done' ? 'trained today' : st.c === 'rest' ? 'resting' : 'offline'}"><b class="fr-tag">${esc((c.n || 'Friend').split(' ')[0])}</b><span class="fring ${st.c || 'none'}">${face(c.n, c.hidden ? null : f.photo, c.t)}${['gym', 'done', 'rest'].includes(st.c) ? '' : '<i class="fr-off" aria-hidden="true"></i>'}</span></button>`; }).join('')}</div>`;
+    return `<button class="fr-face" role="listitem" data-a="friendOpen" data-k="${esc(f.id)}" aria-label="${esc((c.n || 'Friend').split(' ')[0])}, ${st.c === 'gym' ? 'at the gym' : st.c === 'done' ? 'trained today' : st.c === 'rest' ? 'resting' : 'offline'}"><span class="fring ${st.c || 'none'}">${face(c.n, c.hidden ? null : f.photo, c.t)}</span><b class="fr-tag">${esc((c.n || 'Friend').split(' ')[0])}</b></button>`; }).join('')}</div>`;
 }
 // Refresh (Job, 6 Nov): the button, or pull down at the top of Friends. Friends, requests and the feed load side by side,
 // and what's on screen stays until the new data arrives (no blank flash).
@@ -2012,7 +2014,7 @@ function viewFriends() {
   // the name is one line, and the buttons go on their own row so long names don't break mid-word.
   const req = (r, btns) => `<div class="li fr-req">${face(r.n || '?', null, 'mono')}<div class="grow"><div class="t ell">${esc(r.n || 'Someone')}</div><div class="s">${r.code ? esc(idCode(r.code)) + ' · ' : ''}${esc(fmtDate(String(r.at).slice(0, 10)))}</div>${btns}</div></div>`;
   // Refresh is the pull-down at the top (review 2), so the header keeps two buttons on a plate that reads on any wallpaper.
-  const head = `<div class="stack"><i class="fr-pull${FR_BUSY ? ' spin' : ''}" id="fr-pull" aria-hidden="true">${IC.rf}</i><div class="top fr-top"><div><h1>Friends</h1></div><div class="row g2">${GAME_ON && list.length ? `<button class="icon-btn" data-a="partyAdd" aria-label="Train together" title="Train together">${IC.team}</button>` : ''}<button class="icon-btn" data-a="frAddSheet" aria-label="Add a friend" title="Add a friend">${IC.add}</button><button class="icon-btn" data-a="frSettings" aria-label="What friends see" title="What friends see">${IC.gear}</button></div></div>
+  const head = `<div class="stack"><i class="fr-pull${FR_BUSY ? ' spin' : ''}" id="fr-pull" aria-hidden="true">${IC.rf}</i><div class="top fr-top"><div><h1>Friends</h1></div><div class="row g2">${GAME_ON && list.length ? `<button class="icon-btn" data-a="partyAdd" aria-label="Train together" title="Train together">${IC.team}</button>` : ''}<button class="icon-btn" data-a="frAddSheet" aria-label="Add a friend" title="Add a friend">${IC.add}</button></div></div>
     <div class="seg fr-seg"><button class="${tab === 'feed' ? 'on' : ''}" data-a="frTab" data-k="feed">Feed</button><button class="${tab === 'friends' ? 'on' : ''}" data-a="frTab" data-k="friends">Friends${rin.length ? ` <i class="seg-n">${rin.length}</i>` : ''}</button></div>`;
   if (tab === 'feed') return `${head}
     ${inboxHTML()}
@@ -2284,7 +2286,7 @@ async function dualShot(cb) {
 function pickPhoto(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = async () => { const d = await postPhoto(i.files && i.files[0]); if (d) cb(d); }; i.click(); }
 const postErr = e => toast(/Too many/.test(e.message) ? 'That’s enough posts for today.' : 'Couldn’t send it. Check your connection.');
 function snapStart() {
-  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Friends first.');
+  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Settings → Account and data first.');
   dualShot(d => { const sh = openSheet(`<div class="stack"><h2>Story</h2><img class="po-ph" src="${d}" alt="Your story"><input class="input" id="sn-c" maxlength="60" placeholder="Say something (optional)" autocomplete="off"><button class="btn block primary" id="sn-ok">Post story</button><p class="cap m0">Friends see it for 24 hours.</p></div>`, { label: 'Story', mount: b => {
     const ok = b.querySelector('#sn-ok'); ok.onclick = async () => { ok.disabled = true;
       try { await gymRpc('jobdone_post', { p_kind: 'snap', p_body: { th: theme(), c: b.querySelector('#sn-c').value.trim().slice(0, 60) }, p_photo: d }); closeSheet(sh); toast('Story posted'); FEED = null; rerender(); }
@@ -2293,7 +2295,7 @@ function snapStart() {
 // Text posts (from Lift Card, Job 7 Dec): ask friends something or share a thought, up to 280 characters.
 // Better than his: attach one of your latest sets, so "is this a PR?" or "form check?" comes with the numbers.
 function textPostStart() {
-  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Friends first.');
+  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Settings → Account and data first.');
   const last = ix().ws.filter(w => !w.skipped && w.ex.length).sort(sortW).pop(), H = ix().hist;
   const sets = last ? last.ex.map(e => { const h = (H[e.name] || []).find(x => x.wid === last.id), t = h && h.top; return t ? [baseName(e.name), t.w > 0 ? `${dw(t.w)} ${U()} × ${t.r}` : plural(t.r, 'rep')] : null; }).filter(Boolean).slice(0, 8) : [];
   let pick = -1;
@@ -2360,7 +2362,7 @@ async function stampPost0(id, o) {
 // photo and "Show every lift" sit in one box underneath. Posting again replaces an earlier post of this workout.
 function openComposer(id, after) {
   if (id === PRACTICE_W) return toast('This was a sample workout, so nothing is posted.');
-  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Friends first.');
+  if (!soReady()) return toast(DEMO ? 'Posting is off in this run.' : 'Turn on Share my training in Settings → Account and data first.');
   const st = { c: '', ex: true, photo: null }, el = document.createElement('div'); el.id = 'composer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'New post');
   el.innerHTML = `<div class="cp-top"><button class="icon-btn" id="cp-x" aria-label="Close">${I.x}</button><b>New post</b><button class="btn sm primary" id="cp-go">Post</button></div>
     <div class="stack cp-body"><div class="eyebrow">How friends will see it</div><div id="cp-prev" aria-hidden="true"></div>
@@ -3402,6 +3404,7 @@ function meParts() {
   </div></section>
 `,
     account: `
+  ${HOSTED && USER ? `<section><div class="sgh">Friends</div><div class="sgrp">${slink('What friends see', 'frSettings')}</div></section>` : ''}
   ${HOSTED && USER ? `<section><div class="sgh">Account</div><div class="sgrp">
     ${srow('Signed in as', `<span class="xr-v">${esc(USER.email || 'your account')}</span>`)}
     ${slink('Change password', 'setPassword')}
@@ -3935,7 +3938,7 @@ function joinBanner() {
   if (still.length !== left.length) try { localStorage.setItem('jd-ptleft', JSON.stringify(still)); } catch (e) {}
   const mine = partyIds(), f = FRIENDS.find(x => { const l = liveOf(x); return l && lvParty(l).includes(USER.id) && !mine.includes(x.id) && !ptHidden(x.id, l, still); }); if (!f) return '';
   const n = esc(((f.card || {}).n || 'A friend').split(' ')[0]), l = liveOf(f), size = lvParty(l).length + 1;
-  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${size > 2 ? `${n}’s party · ${size} people` : `${n} is training with you`}</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">Join</button></div>`;
+  return `<div class="card row between g3 join-card"><span class="row g2"><i class="live-dot"></i><span><b>${n} invited you to train</b><span class="cap" style="display:block">${esc(l.sp || 'Workout')}${size > 2 ? ` · ${size} people` : ''} · ${plural(+l.n || 0, 'set')} so far</span></span></span><button class="btn sm primary" data-a="joinFriend" data-id="${esc(f.id)}">Join</button></div>`;
 }
 // Party in the workout header (Job, 14 Nov): one small line of faces; tap it to open each friend's last set and the buttons.
 function partnerStrip() {
@@ -4089,6 +4092,7 @@ function crewsHTML() {
   if (CREWS === undefined) return skCard(1);
   if (CREWS === 'off') return '';
   const wk = mondayOf(today());
+  if (!CREWS.length) return `<button class="card xr cr-start" data-a="crewNew"><span class="grow">Start a crew</span>${I.right}</button>`; // one row until there's a crew (Job, 11 Dec)
   return `<div class="card"><div class="card-h"><span class="eyebrow">Crews</span><button class="cap mh32" data-a="crewNew">New crew</button></div>
     ${CREWS.length ? CREWS.map(c => { const ms = c.members || [], inn = ms.filter(m => m.in), sets = inn.reduce((a, m) => a + (m.w === wk && m.g ? +m.g.ss || 0 : 0), 0), xp = inn.reduce((a, m) => a + (m.g ? +m.g.wx || 0 : 0), 0);
       return c.accepted ? `<div class="crew"><span class="crew-emb">${embSVG(c.emblem)}</span><div class="grow"><b>${esc(c.name)}</b><div class="cap">${inn.map(m => esc(m.n)).join(', ')} · ${plural(sets, 'set')} this week · ${n0(xp)} XP</div></div><button class="link cap" data-a="crewLeave" data-id="${esc(c.crew_id)}">Leave</button></div>`
