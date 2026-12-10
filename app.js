@@ -979,7 +979,7 @@ function render() {
   const scr = $('#screen'); const keep = scr.scrollTop;
   let html;
   const view = () => top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab]();
-  try { html = view(); } catch (e) { if (!top && NAV.tab === 'today') throw e; NAV = { tab: 'today', stack: [], prog: 'body', range: '6M' }; return render(); }
+  try { html = view(); } catch (e) { if (!top && NAV.tab === 'today') throw e; console.error(e); reportError('Page crashed: ' + (e && e.message), (top ? top.v : NAV.tab) + ' ' + String(e && e.stack || '').slice(0, 240)); NAV = { tab: 'today', stack: [], prog: 'body', range: '6M' }; return render(); }
   try { localStorage.setItem('jd-nav', JSON.stringify(NAV)); } catch (e) {}
   scr.innerHTML = resolveVars(html);
   if (!NAV.keepScroll) enter(scr);
@@ -2821,7 +2821,7 @@ function streakCard() {
   const { k, n } = streakInfo(), days = calDays(), ym = ymOf(today()), t = today();
   const dots = calMonth(ym).map(wk => wk.map(d => `<i class="${d.slice(0, 7) !== ym ? 'x' : days[d] ? 'on' : d === t ? 'now' : d > t ? 'fut' : ''}"></i>`).join('')).join('');
   return `<button class="card st-card" data-a="cal" aria-label="Streak ${k} weeks. Open your training calendar"><div class="row between"><span class="eyebrow">Streak</span><span class="cap">Calendar ${I.right}</span></div>
-  <div class="st-row"><div class="st-n"><b class="num">${k}</b><span>${k === 1 ? 'week' : 'weeks'} in a row</span></div><div class="cal-mini">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<em>${d}</em>`).join('')}${dots}</div></div>
+  <div class="st-row"><div class="st-n"><b class="num">${k}</b><span>${k ? (k === 1 ? 'week' : 'weeks') + ' in a row' : 'Train this week to start one'}</span></div><div class="cal-mini">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<em>${d}</em>`).join('')}${dots}</div></div>
   ${n ? '' : '<div class="cap">Log a workout and it shows up here.</div>'}</button>`;
 }
 function calHTML(ym) {
