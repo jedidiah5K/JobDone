@@ -1361,9 +1361,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v257';
+const NEWS_ID = '2026-12-v258';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Me, tidied', 'Me opens on your card. Everything below it is evenly spaced, the Boulder card is cleaner, and every box in the app now has the same look as the cards. The tab icons are the same size too.'],
   ['Friends, tidied', 'Friends training now show as training, not “Nothing yet today”. Names sit under faces, a green dot means someone is training, and long names stay on one line. What friends see moved to Settings, next to a new Updates check.'],
   ['Monthly report, redone', 'Each month now opens as its own page with clear sections: at a glance, volume, records, muscles and body. Your year card got the same look as the other share cards, and every theme now lines up to the pixel.'],
   ['Me and Settings', 'Your ID card, streak and progress charts now live together under Me. Tap the streak to see a calendar of every day you trained. All the settings moved to their own Settings tab.'],
