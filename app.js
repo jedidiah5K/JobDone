@@ -949,6 +949,9 @@ function goShortcut() {
   const g = GO; GO = null;
   setTimeout(() => { if (g === 'start') { if (A) openWk(); else openStart(); } else openWeighIn(today()); }, 400);
 }
+// Tab bar icons drawn to one optical size (Job, 11 Dec: the gear looked bigger). The gear's ink filled 22 of 24 units while
+// the house, people and person are about 17 tall, so it's drawn smaller, with a thicker line to keep the same stroke on screen.
+const tabGear = () => IC.gear.replace('viewBox="0 0 24 24"', 'viewBox="-2.67 -3.17 29.33 29.33"').replace('stroke-width="1.8"', 'stroke-width="2.2"');
 function render() {
   addFromLink(); goShortcut();
   if (!ready) return;
@@ -988,7 +991,7 @@ function render() {
   const tab = (k, label, ic) => `<button class="tab ${NAV.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}" aria-label="${label}" ${NAV.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></button>`;
   $('#tabs').innerHTML = tab('today', 'Today', I.today) + frTab() +
     tabStartHTML() +
-    tab('progress', 'Me', I.me) + tab('me', 'Settings', IC.gear); // Job 10 Dec: Progress became Me, Me became Settings (keys kept)
+    tab('progress', 'Me', I.me) + tab('me', 'Settings', tabGear()); // Job 10 Dec: Progress became Me, Me became Settings (keys kept)
   renderWorkout();
   screenChanged(); wireSwipe(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
 }
@@ -1460,7 +1463,7 @@ function idArt(t, L) { // 856 × 540 scenes, the busy part on the right so text 
   if (t === 'climb') {
     let s = '';
     for (let y = 120; y < 470; y += 90) for (let x = 60; x < 856; x += 90) s += `<circle cx="${x}" cy="${y}" r="4" fill="#C9C0B4"/>`;
-    return s + `<path d="M830 76 C 760 220, 860 330, 800 540" stroke="${L.acc}" stroke-width="8" fill="none" stroke-linecap="round"/>`;
+    return s;
   }
   if (t === 'cliffs') {
     let s = `<defs><linearGradient id="idsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6FB3E6"/><stop offset="1" stop-color="#DCEEF6"/></linearGradient></defs><rect width="856" height="540" fill="url(#idsky)"/><circle cx="740" cy="170" r="40" fill="#FFF4D6" opacity=".95"/>`;
@@ -1539,7 +1542,7 @@ function idHolds(below = 540) { // holds lower than `below` are left off so they
     const m = i => { const a = p[i % n], b = p[(i + 1) % n]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }, f = v => v.toFixed(1);
     let d = `M${f(m(0)[0])} ${f(m(0)[1])}`; for (let i = 1; i <= n; i++) d += `Q${f(p[i % n][0])} ${f(p[i % n][1])} ${f(m(i)[0])} ${f(m(i)[1])}`; return d + 'Z'; };
   let s = '<g opacity=".5">'; // faded into the wall like the Boulder wallpaper
-  [[700, 112, 20, 13, -25, '#8C74D9'], [800, 178, 42, 28, 12, '#EEC64A'], [812, 300, 16, 12, 40, '#5FA46F'], [738, 338, 13, 10, 0, '#E99A57'], [655, 405, 30, 21, -15, '#E58BB0'], [790, 440, 22, 16, 25, '#6F8FD8'], [105, 405, 32, 22, -12, '#6F8FD8'], [240, 352, 14, 10, 20, '#EEC64A'], [350, 432, 22, 15, 35, '#E58BB0'], [480, 352, 38, 25, -6, '#5FA46F'], [555, 445, 15, 11, -30, '#E99A57']]
+  [[790, 170, 40, 27, 12, '#EEC64A'], [720, 268, 18, 13, -25, '#E58BB0']]
     .filter(([, y, , ry]) => y + ry < below).forEach(([x, y, rx, ry, r, c], i) => { const d = blob(x, y, rx, ry, r, i + 2);
       s += `<path d="${blob(x + 4, y + 6, rx, ry, r, i + 2)}" fill="#6B5E50" opacity=".28"/><path d="${d}" fill="${c}"/><path d="${blob(x - rx * .12, y - ry * .18, rx * .62, ry * .5, r, i + 2)}" fill="#fff" opacity=".14"/><circle cx="${x + rx * .08}" cy="${y - ry * .1}" r="${rx > 28 ? 4 : 3}" fill="#4A4038" opacity=".55"/>`; });
   return s + '</g>';
@@ -1674,12 +1677,12 @@ function idView(c, code, photo, o = {}) {
 // Me: the ID card itself sits at the top (Job, 5 Nov). Tap it to enlarge and flip; Edit card changes what's on it.
 // Friend requests (Job, 6 Nov): a red dot on the Friends button when someone has asked. Checked once per app open.
 const frTab = () => { if (HOSTED) { frBtn(); inboxStart(); } const n = HOSTED ? (REQS || []).filter(r => r.dir === 'in').length : 0;
-  return `<button class="tab ${NAV.tab === 'friends' ? 'on' : ''}${n ? ' has-dot' : ''}" data-a="tab" data-k="friends" aria-label="Friends${n ? ', ' + n + ' new' : ''}" ${NAV.tab === 'friends' ? 'aria-current="page"' : ''}>${I.friends}<span>Friends</span></button>`; };
+  return `<button class="tab ${NAV.tab === 'friends' ? 'on' : ''}${n ? ' has-dot' : ''}" data-a="tab" data-k="friends" aria-label="Friends${n ? ', ' + n + ' new' : ''}" ${NAV.tab === 'friends' ? 'aria-current="page"' : ''}>${I.friends.replace('viewBox="0 0 24 24"', 'viewBox="0 -.75 24 24"')}<span>Friends</span></button>`; };
 const frBtn = () => { if (!HOSTED) return ''; if (REQS === null) reqsLoad(); if (FRIENDS === null && USER) { FRIENDS = undefined; friendsLoad(true); } statSync(); const n = (REQS || []).filter(r => r.dir === 'in').length;
   return `<button class="btn sm top-ic${n ? ' has-dot' : ''}" data-a="friends" aria-label="Friends${n ? ', ' + n + ' new' : ''}" title="Friends">${I.friends}</button>`; };
 function meCard() {
   const lw = latestWeight(), p = S.profile;
-  return `<div class="stack g2"><button class="idc-prev" data-a="idOpen" aria-label="Open your ID card"><img class="idc" alt="" src="${idSrc(idFront(idCard(), ID_CODE, U(), ID_PHOTO, 'Tap to open'))}"></button>
+  return `<div class="stack g1"><button class="idc-prev" data-a="idOpen" aria-label="Open your ID card"><img class="idc" alt="" src="${idSrc(idFront(idCard(), ID_CODE, U(), ID_PHOTO, 'Tap to open'))}"></button>
     <div class="row between g3"><span class="cap">${lw && p.heightCm ? 'BMI ' + (lw.w / (p.heightCm / 100) ** 2).toFixed(1) : ''}</span><button class="link" data-a="idCard">Edit card</button></div></div>`;
 }
 // Card editor, grouped (Job, 5 Nov): About you, What's on the card (front / back / off, with each line's own input right under it), Sharing.
@@ -2909,10 +2912,9 @@ function viewProgress() {
   const segs = [['body', 'Body'], ['strength', 'Strength'], ['volume', 'Volume'], ['insights', 'Insights'], ['history', 'History']];
   const inner = ({ body: progBody, strength: progStrength, volume: progVolume, insights: progInsights, history: progHistory })[NAV.prog]();
   const p = S.profile, lw = latestWeight();
-  return `<div class="stack"><div class="top"><h1>${esc(myName() || 'You')}</h1></div>
-  ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
-  ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
-  ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
+  return `<div class="stack me-pg">${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
+  <div class="stack g2">${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
+  ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}</div>
   ${streakCard()}
   <div class="row between pg-h"><h2>Progress</h2><button class="btn sm" data-a="compare">Compare</button></div>
   <div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" class="${NAV.prog === k ? 'on' : ''}" aria-selected="${NAV.prog === k}" data-a="prog" data-k="${k}">${l}</button>`).join('')}</div>${inner}</div>`;

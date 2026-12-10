@@ -2686,3 +2686,4 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .po2.po-said.po-t-spidey { background: var(--surface) !important; }
 .fr-row .btn.ghost[data-a="nudge"] { min-height: 32px; padding: 0 var(--s2); font-size: calc(13px * var(--ts, 1)); font-weight: 500; color: var(--text2); background: none !important; box-shadow: none !important; }
 .cr-start { padding: 0 var(--s4); }
+.me-pg { padding-top: var(--s4); }
