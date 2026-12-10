@@ -6597,7 +6597,20 @@ let OB_STEPS = []; // set by renderWelcomePublic; moving from another app is par
 const OB_BLOCK = { next: ['Not knowing what to do next', 'Every set shows the weight and reps to beat', 'Targets on every set'], progress: ['Not seeing progress', 'PRs and charts show each lift going up', 'PRs and charts for every lift'], habit: ['Showing up every week', 'A weekly goal, streaks and friends who see you train', 'A weekly goal and streaks'], start: ['Not sure where to start', 'A plan built for your days and experience', 'A plan you can start today'] };
 // The answers live on this phone until the account exists, so closing Safari halfway doesn't lose them.
 const obSave = () => { try { if (obNeedAccount() && OB) { const { importFile, ...o } = OB; localStorage.setItem('jd-ob', JSON.stringify(o)); } } catch (e) {} };
-const obLoad = () => { try { return obNeedAccount() ? JSON.parse(localStorage.getItem('jd-ob')) : null; } catch (e) { return null; } };
+const obFresh = () => ({ step: 0, name: firstName() === 'there' ? '' : firstName(), unit: 'kg', w: '', gw: '', h: '', goal: null, gender: null, why: null, days: null, exp: 'some', block: null, t0: Date.now(), theme: theme(), plan: null, prefs: { sound: true, music: true, push: !!(HOSTED && pushReady()), autoRest: true, wake: true, weigh: true, confetti: true, rest: 120, bar: 1, steps: 10000, targets: true } });
+const obLoad = () => { try { const o = obNeedAccount() ? JSON.parse(localStorage.getItem('jd-ob')) : null; return o && typeof o === 'object' && !Array.isArray(o) ? obClean(o) : null; } catch (e) { return null; } };
+// A saved intro from an older version or a half-written save gave new users a blank screen (break test, 10 Dec):
+// rebuild it on fresh defaults and drop every answer that isn't one of the choices.
+function obClean(o) {
+  const d = obFresh(), r = { ...d, ...o, prefs: { ...d.prefs, ...(o.prefs && typeof o.prefs === 'object' && !Array.isArray(o.prefs) ? o.prefs : {}) } };
+  delete r.importFile; r.step = Number.isInteger(r.step) && r.step >= 0 ? r.step : 0;
+  if (r.unit !== 'lb') r.unit = 'kg'; if (!OB_GOALS[r.goal]) r.goal = null; if (!OB_WHY[r.why]) r.why = null; if (!OB_EXP[r.exp]) r.exp = 'some';
+  if (!OB_BLOCK[r.block]) r.block = null; if (!OB_GENDER.some(([g]) => g === r.gender)) r.gender = null; if (!OB_DAYS[r.days - 1]) r.days = null;
+  if (!(typeof r.where === 'string' && (r.where === 'gym' || ROUTINES[r.where]))) r.where = null; if (!THEMES.some(t => t.k === r.theme)) r.theme = d.theme;
+  for (const k of ['name', 'w', 'gw', 'h']) r[k] = typeof r[k] === 'string' ? r[k].slice(0, k === 'name' ? 40 : 8) : '';
+  const keep = OB; OB = r; try { if (r.plan && !obPlanList().some(([k]) => k === r.plan)) r.plan = null; } catch (e) { r.plan = null; } OB = keep;
+  return r;
+}
 // No account yet (Job, 8 Dec): "Not now" on the last intro step keeps the log on this phone only. Friends, posts and
 // backups need an account; making one later moves everything into it (guestMove). Signing in to an existing account
 // opens that account and leaves the phone-only log alone (it comes back after signing out).
@@ -6754,8 +6767,8 @@ function obBody(k) {
     <div class="tmpl">${Object.entries(OB_BLOCK).map(([b, [n, d]]) => `<button data-block="${b}" class="${OB.block === b ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
   if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
     <div class="field"><label for="ob-name">First name <span class="cap">(optional, friends see it)</span></label><input class="input" id="ob-name" maxlength="40" value="${esc(OB.name || '')}" autocomplete="given-name" autocapitalize="words"></div>
-    <div class="field"><label for="ob-em">Email</label><input class="input" id="ob-em" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(OB.email || '')}"></div>
-    <div class="field"><label for="ob-pw">Password</label><div class="pw-wrap"><input class="input" id="ob-pw" type="password" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye link" id="ob-eye" aria-label="Show password">Show</button></div></div>
+    <div class="field"><label for="ob-em">Email</label><input class="input" id="ob-em" type="email" maxlength="254" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(OB.email || '')}"></div>
+    <div class="field"><label for="ob-pw">Password</label><div class="pw-wrap"><input class="input" id="ob-pw" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye link" id="ob-eye" aria-label="Show password">Show</button></div></div>
     <label class="g2 row cap si-age"><input type="checkbox" id="ob-age" class="cbox"><span>I’m 13 or older and I agree to the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</span></label>
     <input id="ob-web" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
     <p class="m0 cap">You stay signed in. Two-step sign-in is optional in Me → Account.</p>`;
@@ -6835,10 +6848,12 @@ async function obAccount(err) {
   const { error } = await SB.auth.signInWithPassword({ email: em, password: pw });
   if (error) { OB.ready = false; return back(/invalid login/i.test(error.message) ? 'Couldn’t create the account. If you already have one, sign in instead from the first screen.' : /rate/i.test(error.message) ? 'Too many tries. Wait a minute, then try again.' : error.message); }
 }
+let obAt = 0, obAtStep = -1;
 function renderWelcomePublic() {
   OB_STEPS = obSteps();
-  if (!OB) OB = obLoad() || { step: 0, name: firstName() === 'there' ? '' : firstName(), unit: 'kg', w: '', gw: '', h: '', goal: null, gender: null, why: null, days: null, exp: 'some', block: null, t0: Date.now(), theme: theme(), plan: null, prefs: { sound: true, music: true, push: !!(HOSTED && pushReady()), autoRest: true, wake: true, weigh: true, confetti: true, rest: 120, bar: 1, steps: 10000, targets: true } };
+  if (!OB) OB = obLoad() || obFresh();
   OB.step = Math.min(OB.step, OB_STEPS.length - 1); obSave();
+  if (OB.step !== obAtStep) { obAtStep = OB.step; obAt = Date.now(); }
   const k = OB_STEPS[OB.step], last = OB.step === OB_STEPS.length - 1;
   if (k === 'theme') { document.documentElement.classList.remove('ob-on'); applyTheme(OB.theme); } else { document.documentElement.classList.add('ob-on'); document.documentElement.dataset.theme = 'mono'; delete document.documentElement.dataset.tod; }
   const next = k === 'hook' ? 'Build my plan' : k === 'tour' ? 'Next' : k === 'account' ? 'Save my plan' : last ? 'Start training' : 'Continue';
@@ -6880,6 +6895,7 @@ function renderWelcomePublic() {
   qa('[data-t]').forEach(b => b.onclick = () => { OB.plan = b.dataset.t; qa('[data-t]').forEach(x => x.classList.toggle('on', x === b)); });
   const tr = q('#ob-tour'); if (tr) tr.onscroll = () => { if (!tr.isConnected) return; const i = Math.round(tr.scrollLeft / tr.clientWidth); qa('#ob-dots i').forEach((d, j) => d.classList.toggle('on', i === j)); q('#ob-next').textContent = i >= tr.children.length - 1 ? 'Continue' : 'Next'; };
   q('#ob-next').onclick = () => {
+    if (OB_STEPS[OB.step] !== k || Date.now() - obAt < 400) return; /* double-tap would skip the next step */
     keep(); const err = m => { q('#ob-err').textContent = m; };
     if (k === 'tour' && tr && Math.round(tr.scrollLeft / tr.clientWidth) < tr.children.length - 1) { tr.scrollBy({ left: tr.clientWidth, behavior: smooth() }); return; }
     if (k === 'days' && !OB.days) return err('Pick how often you plan to train.');
@@ -7658,7 +7674,7 @@ function renderSignIn(stage = 'start', email = '', msg = '') {
     <div><h1>${make ? 'Create account' : 'Sign in'}</h1><p class="m0 mt2 sec">Your workouts, weights and splits are saved to your account, so they’re on every device you sign in on.</p></div>
     ${make ? `<div class="field"><label for="si-name">Your first name</label><input class="input" id="si-name" autocomplete="given-name" maxlength="40" placeholder="Alex"></div>` : ''}
     <div class="field"><label for="si-email">Email</label><input class="input" id="si-email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" value="${esc(email)}"></div>
-    <div class="field"><label for="si-pw">Password</label><div class="pw-wrap"><input class="input" id="si-pw" type="password" autocomplete="${make ? 'new-password' : 'current-password'}" placeholder="${make ? 'At least 8 characters' : ''}"><button type="button" class="pw-eye link" id="si-eye" aria-label="Show password">Show</button></div></div>
+    <div class="field"><label for="si-pw">Password</label><div class="pw-wrap"><input class="input" id="si-pw" type="password" maxlength="72" autocomplete="${make ? 'new-password' : 'current-password'}" placeholder="${make ? 'At least 8 characters' : ''}"><button type="button" class="pw-eye link" id="si-eye" aria-label="Show password">Show</button></div></div>
     ${make ? `<p class="m0 sec pw-meter" id="si-str" aria-live="polite"></p>` : ''}
     ${make ? `<div class="field"><label for="si-pw2">Confirm password</label><input class="input" id="si-pw2" type="password" autocomplete="new-password" placeholder="Type it again"></div>
     <p class="m0 cap">Want extra protection? You can turn on two-step sign-in once you’re in. It’s optional.</p>` : ''}

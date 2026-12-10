@@ -636,6 +636,7 @@ input[type=date].input::-webkit-date-and-time-value { text-align: left; margin: 
 /* ============ Launch: legal links, honeypot, danger button ============ */
 .hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .si-age { align-items: flex-start; line-height: calc(18px * var(--ts, 1)); }
+.si-age > input { margin: 0; } /* browser default margin made this gap 11 */
 .si-age a, .legal a { color: var(--accent); }
 .btn.danger-fill { background: var(--neg); color: #fff; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -715,8 +716,7 @@ a.xr { text-decoration: none; }
 .ob-top .cap { color: var(--hdr-ink2, var(--text2)); }
 .ob-body { flex: 1; padding-top: var(--s5); position: relative; z-index: 1; }
 .ob-t { margin: 0; color: var(--hdr-ink, var(--text)); }
-.ob-s { margin: calc(-1 * var(--s2)) 0 0; color: var(--hdr-ink2, var(--text2)); }
-.ob-body[data-k="you"] .ob-s, .ob-body[data-k="goal"] .ob-s, .ob-body[data-k="exp"] .ob-s, .ob-body[data-k="theme"] .ob-s, .ob-body[data-k="plan"] .ob-s { margin-bottom: var(--s5); }
+.ob-s { margin: calc(-1 * var(--s2)) 0 var(--s2); /* every step: title to subtitle 16, subtitle to answers 32 */ color: var(--hdr-ink2, var(--text2)); }
 .ob-hero { display: flex; flex-direction: column; gap: var(--s3); }
 .ob-hero img { border-radius: var(--r3); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .ob-hero h1 { margin: 0; color: var(--hdr-ink, var(--text)); }
@@ -878,7 +878,7 @@ html.ob-on body, html.ob-on #bg { background: radial-gradient(120% 60% at 50% 0%
 .ob-body .seg { background: #15161C; }
 .ob-body .input { background: #15161C; border: 1px solid rgba(255,255,255,.08); }
 .ob-foot .btn.primary { background: #F2F2F4; color: #0A0A0C; border-radius: 14px; font-weight: 600; }
-.ob-themes i.thp { height: 120px; border-radius: var(--r2); background-size: cover; background-position: center top; }
+.ob-themes i.thp { height: 120px; border-radius: var(--rin); background-size: cover; background-position: center top; }
 .thp-mono { background: var(--wp-agent) center top / cover, #0B0B0E; }
 .thp-climb { background: var(--chalkwall) center top / 160% auto, #EFEBE5; }
 .thp-spidey { background: var(--wp-spidey) center top / cover, #0E1438; }
@@ -1494,7 +1494,8 @@ body:has(.sheet-wrap) #tour { visibility: hidden; } /* the plate loader or keypa
 
 /* Review fixes (v129): plate chips fit one row */
 .plate-tray { gap: 4px; } .plate-chip { min-width: 40px; }
-#screen.ob { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s4)); } /* no tab bar in the intro, so the button sits at the bottom */
+#screen.ob { padding-bottom: 0; } /* no tab bar in the intro: the footer itself fills to the bottom edge, so the list can't show under the button */
+.ob-foot { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s4)); }
 /* Friends tab: red dot when someone sent a request */
 .tab.has-dot { position: relative; } .tab.has-dot::after { content: ''; position: absolute; top: 4px; left: calc(50% + 6px); width: 9px; height: 9px; border-radius: 50%; background: #E5484D; box-shadow: 0 0 0 2px var(--surface, #000); }
 /* Feed posts v2 (Job, 7 Nov): caption on top, the workout in its own box, photo as a rounded attachment, actions in a footer */
@@ -1964,7 +1965,7 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 #tester-bar { position: fixed; z-index: 99990; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 6px); padding: 8px 12px; border-radius: var(--r2); border: 0; background: #E8590C; color: #fff; font: 700 12px/1.2 inherit; font-family: inherit; box-shadow: 0 4px 12px rgba(0,0,0,.25); white-space: nowrap; }
 
 /* CSV import sits above the plans (Job, 8 Nov: it was too far down) */
-.ob-imp { padding: 12px 12px; margin-bottom: 4px; }
+.ob-imp { padding: 12px; }
 .ob-imp > summary { font-weight: 600; }
 #screen .card:not(.nextup) { background-color: color-mix(in srgb, var(--surface-solid, var(--surface)) 85%, transparent); } /* 15% see-through so the theme scenery shows (Job, 8 Nov) */
 .sets th:first-child { position: relative; } .sets th:first-child .set-i { position: absolute; margin-left: 4px; } /* "Set" centres over the number; the i hangs off to the side */
@@ -2490,13 +2491,13 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 .ob-try { background: var(--surface-solid, var(--surface)); border-radius: var(--r3); padding: var(--s4); display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 0 0 1px var(--edge); }
 .ob-try-h { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .ob-try-h b { font-size: 20px; }
-.ob-tr { display: grid; grid-template-columns: 44px 1fr 1fr 56px; align-items: center; min-height: 52px; border-radius: var(--r2); padding: 0 4px 0 12px; transition: background .2s; }
+.ob-tr { display: grid; grid-template-columns: 44px 1fr 1fr 56px; align-items: center; min-height: 52px; border-radius: var(--rin); padding: 0 4px 0 12px; transition: background .2s; }
 .ob-tr b { font-size: 20px; text-align: center; }
 .ob-tr > span:first-child { color: var(--text2); }
 .ob-tr-h { min-height: 24px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); }
 .ob-tr-h span { text-align: center; } .ob-tr-h span:first-child { text-align: left; }
 .ob-tr.done { background: color-mix(in srgb, var(--red, #E0303C) 16%, transparent); }
-.ob-tick { width: 48px; height: 44px; border-radius: var(--r2); border: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); transition: transform .15s, background .2s; }
+.ob-tick { width: 48px; height: 44px; border-radius: var(--rin); border: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); transition: transform .15s, background .2s; }
 .ob-tick:not(:disabled) { background: var(--text); color: var(--bg); box-shadow: 0 0 0 0 color-mix(in srgb, var(--text) 40%, transparent); animation: ob-pulse 1.6s ease-out infinite; }
 .ob-tick:active { transform: scale(.92); }
 .ob-tick:disabled { opacity: .45; }
