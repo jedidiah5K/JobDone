@@ -978,7 +978,7 @@ function render() {
   const top = NAV.stack[NAV.stack.length - 1];
   const scr = $('#screen'); const keep = scr.scrollTop;
   let html;
-  const view = () => top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab]();
+  const view = () => top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, report: viewReport, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab]();
   try { html = view(); } catch (e) { if (!top && NAV.tab === 'today') throw e; console.error(e); reportError('Page crashed: ' + (e && e.message), (top ? top.v : NAV.tab) + ' ' + String(e && e.stack || '').slice(0, 240)); NAV = { tab: 'today', stack: [], prog: 'body', range: '6M' }; return render(); }
   try { localStorage.setItem('jd-nav', JSON.stringify(NAV)); } catch (e) {}
   scr.innerHTML = resolveVars(html);
@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v252';
+const NEWS_ID = '2026-12-v256';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Monthly report, redone', 'Each month now opens as its own page with clear sections: at a glance, volume, records, muscles and body. Your year card got the same look as the other share cards, and every theme now lines up to the pixel.'],
   ['Me and Settings', 'Your ID card, streak and progress charts now live together under Me. Tap the streak to see a calendar of every day you trained. All the settings moved to their own Settings tab.'],
   ['Fits small phones', 'On small screens with large text, the tick button, Progress tabs and Rewards stamps stay on screen. Split settings and step counts only take sensible numbers, and the greeting uses your first name.'],
   ['Sturdier logging', 'A typo can’t log 99,999 kg any more, and 57,5 on a comma keyboard saves as 57.5. Imports and backups skip broken rows instead of breaking the app, and long workout names fit on share cards.'],
@@ -1442,7 +1443,7 @@ const idCode = c => !c ? 'JD-······' : c.length === 6 ? 'JD-' + c : c;
 const idPhotoOk = p => typeof p === 'string' && p.length < 90000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p);
 // Same layout for all four themes; only colours, words and art change.
 const ID_LOOK = {
-  mono: { bg: '#0B0B0E', ink: '#F2F2F4', dim: 'rgba(242,242,244,.6)', acc: '#E0303C', band: 'rgba(0,0,0,.45)', fade: '#0B0B0E', ph: '#1C1C22', font: 'ui-monospace, Menlo, monospace', tag: 'AGENT DOSSIER' },
+  mono: { bg: '#0B0B0E', ink: '#F2F2F4', dim: 'rgba(242,242,244,.6)', acc: '#E0303C', band: 'rgba(0,0,0,.45)', fade: '#0B0B0E', ph: '#1C1C22', font: '-apple-system, system-ui, sans-serif', tag: 'AGENT DOSSIER' },
   spidey: { bg: '#0D1A45', ink: '#FFFFFF', dim: 'rgba(255,255,255,.64)', acc: '#E2231A', band: 'rgba(0,0,0,.35)', fade: '#0D1A45', ph: '#22347A', font: '-apple-system, system-ui, sans-serif', tag: 'CITY ID' },
   climb: { bg: '#EFEBE5', ink: '#2A2230', dim: '#776B62', acc: '#6C3FD6', band: 'rgba(42,34,48,.08)', fade: '#F6F3EE', ph: '#D9D1C6', font: '-apple-system, system-ui, sans-serif', tag: 'CLIMBER ID' },
   cliffs: { bg: '#DCEEF6', ink: '#10324A', dim: 'rgba(16,50,74,.64)', acc: '#1F7A99', band: 'rgba(16,50,74,.1)', fade: '#EEF6FA', ph: '#BFD9E6', font: '-apple-system, system-ui, sans-serif', tag: 'EXPEDITION PASS' },
@@ -3609,29 +3610,38 @@ function wrappedData(year = today().slice(0, 4)) {
 // Wrapped (v191, Job 14 Nov): the year as one Story picture in the theme's colours: big numbers in two columns and a
 // grid of every day you trained. Shows on Today from 26 December to 7 January, and any time under Rewards → Share.
 const wrapYear = (t = today()) => t.slice(5) >= '12-26' ? t.slice(0, 4) : t.slice(5) <= '01-07' ? String(+t.slice(0, 4) - 1) : t.slice(0, 4);
-function wrappedCanvas(d, done) {
-  const L = ID_LOOK[theme()] || ID_LOOK.mono, W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), F = (sz, w = 800) => `${w} ${sz}px ${L.font}`;
-  g.fillStyle = L.bg; g.fillRect(0, 0, W, H); g.fillStyle = L.acc; g.fillRect(0, 0, W, 18);
-  g.fillStyle = L.acc; g.font = F(34); g.fillText((done ? 'Your year in the gym' : 'Your year so far').toUpperCase(), 90, 200);
-  g.fillStyle = L.ink; g.font = F(150); g.fillText(done ? `Your ${d.year}` : `${d.year} so far`, 84, 350);
+// Year card on the theme's share art, like every other card (Job, 11 Dec: the flat one was plain)
+async function wrappedCanvas(d, done) {
+  const W = 1080, H = 1920, { c, g, k, F, RR, sp, mark, S0 } = await shareStage(W, H, String(d.year)), { fam, ink, dim, acc, card, line } = S0;
+  const fitF = (t, wt, px, max, min = 28) => { for (; px > min; px -= 4) { g.font = F(wt, px, fam); if (g.measureText(t).width <= max) break; } return px; };
+  const box = (x, y, w, h) => { g.fillStyle = card; RR(x, y, w, h, 28); g.fill(); g.strokeStyle = line; g.lineWidth = 2; g.stroke(); if (S0.tape) { g.fillStyle = 'rgba(244,183,40,.55)'; g.fillRect(x + w / 2 - 44, y - 14, 88, 30); } };
+  mark(72, 128, ink, .9);
+  const cs = 13, gap = 2.6, gw = 53 * (cs + gap), gh = 7 * (cs + gap); g.font = F(700, 38, fam);
+  const hl = wrapCanvas(g, heavyLine(d.vol), W - 144).slice(0, 2), block = 250 + 3 * 190 + 48 + 24 + (d.heavy ? 154 : 0) + gh + 176 + hl.length * 50;
+  const o = Math.max(0, (H - 160 - 200 - block) / 2) - 60; // centre between the logo and the footer
+  g.fillStyle = acc; g.font = F(800, 30, fam); g.fillText(sp((done ? 'Your year in the gym' : 'Your year so far').toUpperCase(), 6), 72, 290 + o); g.letterSpacing = '0px';
+  g.fillStyle = ink; const title = done ? `Your ${d.year}` : `${d.year} so far`; fitF(title, 900, 150, W - 144, 80); g.fillText(title, 64, 440 + o);
+  // six stats as 2 × 3 tiles
   const stats = [['Workouts', n0(d.n)], ['Lifted', `${n0(d.vol)} ${U()}`], ['Longest streak', plural(d.streak, 'week')], ['PRs', n0(d.prs)], ['Top lift', d.top || '—'], ['Favourite day', d.day]];
-  stats.forEach(([k, v], i) => { const x = 90 + (i % 2) * 470, y = 470 + Math.floor(i / 2) * 200; g.fillStyle = L.dim; g.font = F(32, 600); g.fillText(k, x, y);
-    g.fillStyle = L.ink; let sz = 78; g.font = F(sz); while (g.measureText(v).width > 430 && sz > 40) { sz -= 4; g.font = F(sz); } g.fillText(v, x, y + 86); });
-  if (d.heavy) { g.fillStyle = L.dim; g.font = F(32, 600); g.fillText('Heaviest set', 90, 1100); g.fillStyle = L.ink; g.font = F(56); g.fillText(`${d.heavy.n} · ${setStr(d.heavy.s)}`.slice(0, 34), 90, 1170); }
+  const tw = (W - 144 - 24) / 2, th = 190, t0 = 510 + o;
+  stats.forEach(([lab, v], i) => { const x = 72 + (i % 2) * (tw + 24), y = t0 + Math.floor(i / 2) * (th + 24); box(x, y, tw, th);
+    g.fillStyle = i === 0 ? acc : ink; fitF(String(v), 800, 64, tw - 56); g.fillText(String(v), x + 28, y + 100); g.fillStyle = dim; g.font = F(600, 28, fam); g.fillText(lab, x + 28, y + 152); });
+  let y = t0 + 3 * th + 2 * 24 + 24;
+  if (d.heavy) { box(72, y, W - 144, 130); g.fillStyle = dim; g.font = F(600, 28, fam); g.fillText('Heaviest set', 100, y + 54); const t = `${d.heavy.n} · ${setStr(d.heavy.s)}`; g.fillStyle = ink; fitF(t, 800, 44, W - 200); g.fillText(t, 100, y + 106); y += 130 + 24; }
   // every day of the year: 53 columns of weeks, Monday on top
-  const y0 = 1250, cs = 16, gap = 2.6, x0 = (W - 53 * (cs + gap)) / 2, jan1 = d.year + '-01-01', m0 = mondayOf(jan1);
-  for (let i = 0; i < 53 * 7; i++) { const day = addDays(m0, i); if (!day.startsWith(d.year)) continue; const col = Math.floor(i / 7), row = i % 7;
-    g.fillStyle = d.days.has(day) ? L.acc : L.band; g.globalAlpha = d.days.has(day) ? 1 : .9; g.beginPath(); g.roundRect ? g.roundRect(x0 + col * (cs + gap), y0 + row * (cs + gap), cs, cs, 3) : g.rect(x0 + col * (cs + gap), y0 + row * (cs + gap), cs, cs); g.fill(); }
-  g.globalAlpha = 1; g.fillStyle = L.dim; g.font = F(30, 600); g.fillText(`${plural(d.days.size, 'day')} trained`, x0, y0 + 7 * (cs + gap) + 50);
-  g.fillStyle = L.ink; g.font = F(40, 700); for (const [i, ln] of wrapCanvas(g, heavyLine(d.vol), W - 180).slice(0, 2).entries()) g.fillText(ln, 90, 1560 + i * 52);
-  g.fillStyle = L.acc; g.font = F(40); g.fillText('JOB’S DONE', 90, H - 130); g.fillStyle = L.dim; g.font = F(30, 600); g.fillText('jobdone-peach.vercel.app', 90, H - 80);
+  box(72, y, W - 144, gh + 120);
+  const x0 = (W - gw) / 2, y0 = y + 36, m0 = mondayOf(d.year + '-01-01');
+  for (let i = 0; i < 53 * 7; i++) { const day = addDays(m0, i); if (!day.startsWith(d.year)) continue; const on = d.days.has(day);
+    g.fillStyle = on ? acc : line; RR(x0 + Math.floor(i / 7) * (cs + gap), y0 + (i % 7) * (cs + gap), cs, cs, 3); g.fill(); }
+  g.fillStyle = dim; g.font = F(600, 28, fam); g.fillText(`${plural(d.days.size, 'day')} trained`, x0, y0 + gh + 56); y += gh + 120 + 56;
+  g.fillStyle = ink; g.font = F(700, 38, fam); hl.forEach((ln, i) => g.fillText(ln, 72, y + i * 50));
+  g.fillStyle = dim; g.font = F(600, 26, fam); g.textAlign = 'center'; g.fillText(sp(S0.foot, k === 'mono' ? 2 : 0), W / 2, H - 64); g.textAlign = 'left'; g.letterSpacing = '0px';
   return c;
 }
 function openWrapped(year) {
   const y = year || wrapYear(), d = wrappedData(y); if (!d) return toast('Log a workout this year first.');
   const done = y < today().slice(0, 4) || today().slice(5) >= '12-26';
-  previewShare(wrappedCanvas(d, done), `jobdone-${y}.png`, done ? `Your ${y}` : 'Your year so far');
+  wrappedCanvas(d, done).then(c => previewShare(c, `jobdone-${y}.png`, done ? `Your ${y}` : 'Your year so far'));
 }
 // Resolution tracker (v191): all of January, how the new year is going against your weekly target. Quitter's Day
 // (the second Friday of January) gets its own line. Counts only; no advice.
@@ -4856,18 +4866,6 @@ function finHero(d) {
     <div class="fin-row"><div><div class="fin-eb">Route card</div><h1>SENT!</h1></div><div class="fin-num">#${d.num}</div></div>
     <div class="rc-line">${line}</div><div class="fin-sub">${when}</div>${tags}</div></div>`;
 }
-function monthHero(ym, d) {
-  const k = theme(), mon = esc(monthName(ym)), short = esc(monthName(ym).split(' ')[0]);
-  const tags = `<div class="rc-tags"><span class="rc-tag">${plural(d.ws.length, 'workout')}</span>${d.top.length ? `<span class="rc-tag pr">${d.top.length} PR${d.top.length === 1 ? '' : 's'}</span>` : ''}</div>`;
-  const sub = `<div class="fin-sub">${plural(d.days, 'day')} trained · ${dvol(d.vol)} ${U()} lifted</div>`;
-  if (k === 'mono') return `<div class="rc-hero fin fin-agent"><svg class="fin-scope" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle cx="100" cy="100" r="56"/><path d="M100 0v70M100 130v70M0 100h70M130 100h70"/></svg>
-    <div class="fin-eb">Monthly debrief · ${short}</div><h1>${mon}</h1><div class="fin-stamp">Case closed</div>${sub}${tags}</div>`;
-  if (k === 'spidey') return `<div class="rc-hero fin fin-sky">${halftoneSVG()}${webSVG('fin-web')}<div class="fin-cap"><div class="fin-eb">City report · The Daily Web</div><h1>${mon}</h1>${sub}</div>${tags}</div>`;
-  if (k === 'cliffs') { const n = new Date(), sk = skyNow(n.getHours() + n.getMinutes() / 60), tod = todOf(n.getHours());
-    return `<div class="rc-hero fin fin-summit tod-${tod}" style="--sky1:${sk.s1};--sky2:${sk.s2};--sky3:${sk.s3}"><div class="fin-ridges" aria-hidden="true"></div><div class="fin-eb">Summit log · Month in the mountains</div><h1>${mon}</h1>${sub}${tags}</div>`; }
-  return `<div class="rc-hero fin fin-boulder">${wallSVG()}<div class="fin-tag">${chalkSVG().replace('class="fin-chalk"', 'class="fin-chalk on-tag"').replace(/id="ch([bs])"/g, 'id="cht$1"').replace(/#ch([bs])\)/g, '#cht$1)')}${tapeSVG('tape l', 1)}${tapeSVG('tape r', 1)}
-    <div class="fin-eb">Route book · Monthly sends</div><h1>${mon}</h1>${sub}${tags}</div></div>`;
-}
 // Boulder: a clean strip of climbing tape; the torn ends mirror each other so both corners match (Job, 8 Dec)
 function tapeSVG(cls, seed) {
   let n = seed * 9301 + 49297; const r = () => ((n = (n * 16807) % 2147483647) / 2147483647);
@@ -5015,7 +5013,7 @@ const inviteText = () => `Job’s Done! ${INVITE[theme()] || INVITE.cliffs} at h
 async function drawShare(d, o = shareOpts(d)) {
   // story = full-screen 9:16 for Instagram Stories (Job, 19 Oct): the scenery fills 1920 tall, the card's content keeps its 1350 layout, centred inside the story's safe area
   const W = 1080, CH = 1350, H = o.story ? 1920 : CH, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
-  const SANS = '-apple-system, "SF Pro Display", system-ui, sans-serif', MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+  const SANS = '-apple-system, "SF Pro Display", system-ui, sans-serif', MONO = SANS /* Agent uses the same font as the other themes (Job, 10 Dec) */;
   const F = (wt, px, fam = SANS) => `${wt} ${px}px ${fam}`;
   try { await document.fonts.ready; } catch (e) {}
   const img = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; setTimeout(() => r(null), 3000); });
@@ -5361,31 +5359,31 @@ function monthData(ym) {
 function addMonths(ym, k) { const d = new Date(+ym.slice(0, 4), +ym.slice(5) - 1 + k, 1); return d.getFullYear() + '-' + pad2(d.getMonth() + 1); }
 function reportMonths() { const s = new Set(ix().ws.filter(w => !w.skipped).map(w => ymOf(w.date))); return [...s].sort().reverse(); }
 function showMonth(ym) {
-  const d = monthData(ym), old = document.getElementById('recap'); if (old) old.remove();
-  const el = document.createElement('div'); el.id = 'recap'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Monthly report');
-  const dv = d.pvol ? (d.vol - d.pvol) / d.pvol : null, mx = d.musL.length ? d.musL[0][1] : 1;
-  const wd = d.w0 && d.w1 && d.w0 !== d.w1 ? d.w1.w - d.w0.w : null;
   UI.seenReport = UI.seenReport && UI.seenReport > ym ? UI.seenReport : ym; lsSave();
-  el.innerHTML = `<div class="rc-body" style="--split:var(--accent);--ink:var(--accent-ink)">
-    ${monthHero(ym, d)}
-    <div class="card rc-vol"><div class="eyebrow">Volume</div><div class="rc-big num">${dvol(d.vol)}<span class="unit">${U()}</span></div>
-      ${d.pvol ? `<div class="rc-cmp"><div class="rc-bar"><span>${esc(monthName(ym).split(' ')[0])}</span><i><b style="width:${Math.round(d.vol / Math.max(d.vol, d.pvol) * 100)}%"></b></i><em class="num">${dvol(d.vol)}</em></div>
-      <div class="rc-bar was"><span>${esc(monthName(addMonths(ym, -1)).split(' ')[0])}</span><i><b style="width:${Math.round(d.pvol / Math.max(d.vol, d.pvol) * 100)}%"></b></i><em class="num">${dvol(d.pvol)}</em></div>
-      <div class="cap ${dv >= 0 ? 'c-pos' : ''}">${Math.abs(Math.round(dv * 100))}% ${dv >= 0 ? 'more' : 'less'} volume than last month</div></div>` : ''}</div>
-    <div class="card"><div class="kpis rc-k"><div class="kpi"><b>${d.days}</b><span>days trained</span></div><div class="kpi"><b>${d.sets}</b><span>sets</span></div><div class="kpi"><b>${wd == null ? '—' : bw(wd, true)}</b><span>${U()} weight</span></div><div class="kpi"><b>${d.steps ? n0(d.steps) : '—'}</b><span>avg steps</span></div></div></div>
-    ${d.top.length ? `<div class="card"><div class="card-h"><span class="eyebrow">Personal records</span></div>${d.top.slice(0, 6).map(p => `<div class="rc-pr"><span class="rc-medal" aria-hidden="true">PR</span><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc(fmtDate(p.date))} · ${esc(p.types.join(' · '))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('')}</div>` : ''}
-    ${d.musL.length ? `<div class="card"><div class="mb3 eyebrow">Sets by muscle</div>${d.musL.slice(0, 6).map(([m, n]) => `<div class="rc-mu"><span>${esc(m)}</span><i><b style="width:${Math.round(n / mx * 100)}%"></b></i><em class="num">${Math.round(n)}</em></div>`).join('')}</div>` : ''}
-    ${d.badges.length ? `<div class="card"><div class="mb3 eyebrow">Badges earned</div><div class="badges">${d.badges.map(badgeHTML).join('')}</div></div>` : ''}
-    <div class="grid2"><button class="btn block" id="rc-share">Share</button><button class="btn primary block" id="rc-done">Done</button></div></div>`;
-  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in'));
-  el.querySelector('#rc-done').onclick = () => { el.classList.remove('in'); setTimeout(() => el.remove(), 250); };
-  el.querySelector('#rc-share').onclick = () => shareMonth(d);
+  go({ v: 'report', ym });
+}
+// Monthly report (Job, 11 Dec): its own page with one section per topic and each number shown once, not the workout finish page.
+function viewReport(top) {
+  const ym = top.ym, d = monthData(ym), mon = monthName(ym), short = mon.split(' ')[0], prevM = monthName(addMonths(ym, -1)).split(' ')[0];
+  const dv = d.pvol ? (d.vol - d.pvol) / d.pvol : null, mx = d.musL.length ? d.musL[0][1] : 1, wd = d.w0 && d.w1 && d.w0 !== d.w1 ? d.w1.w - d.w0.w : null;
+  const sec = (h, body) => `<section><div class="sgh">${h}</div><div class="card">${body}</div></section>`;
+  const tile = (n, l) => `<div class="rp-t"><b class="num">${n}</b><span>${l}</span></div>`;
+  const bar = (m, v, was) => `<div class="rc-bar${was ? ' was' : ''}"><span>${esc(m)}</span><i><b style="width:${Math.round(v / Math.max(d.vol, d.pvol) * 100)}%"></b></i><em class="num">${dvol(v)}</em></div>`;
+  const row = (a, b) => `<div class="rp-row"><span>${a}</span><b class="num">${b}</b></div>`;
+  return `<div class="stack rp">${backBtn()}<div class="top pt0"><div><div class="eyebrow">Monthly report</div><h1>${esc(mon)}</h1></div></div>
+  ${sec('At a glance', `<div class="rp-grid">${tile(d.ws.length, d.ws.length === 1 ? 'workout' : 'workouts')}${tile(d.days, d.days === 1 ? 'day trained' : 'days trained')}${tile(n0(d.sets), d.sets === 1 ? 'set' : 'sets')}${tile(d.top.length, d.top.length === 1 ? 'record' : 'records')}</div>`)}
+  ${sec('Volume', `<div class="rp-vol"><b class="num">${dvol(d.vol)}</b><span>${U()} lifted</span></div>${d.pvol ? `<div class="rc-cmp">${bar(short, d.vol)}${bar(prevM, d.pvol, 1)}<div class="cap">${Math.abs(Math.round(dv * 100))}% ${dv >= 0 ? 'more' : 'less'} than ${esc(prevM)}</div></div>` : ''}`)}
+  ${d.top.length ? sec('Records', d.top.slice(0, 6).map(p => `<div class="rc-pr"><div class="grow"><div class="t">${esc(p.ex)}</div><div class="cap">${esc(fmtDate(p.date))}</div></div><b class="num">${setStr(p.set)}</b></div>`).join('') + (d.top.length > 6 ? `<div class="cap rp-more">and ${d.top.length - 6} more</div>` : '')) : ''}
+  ${d.musL.length ? sec('Sets by muscle', d.musL.slice(0, 6).map(([m, n]) => `<div class="rc-mu"><span>${esc(m)}</span><i><b style="width:${Math.round(n / mx * 100)}%"></b></i><em class="num">${Math.round(n)}</em></div>`).join('')) : ''}
+  ${wd != null || d.steps ? sec('Body', (wd != null ? row('Weight', bw(wd, true) + ' ' + U()) : '') + (d.steps ? row('Average steps', n0(d.steps)) : '')) : ''}
+  ${d.badges.length ? sec('Badges', `<div class="badges">${d.badges.map(badgeHTML).join('')}</div>`) : ''}
+  <button class="btn primary block" data-a="monthShare" data-k="${ym}">Share as a picture</button></div>`;
 }
 // Monthly report picture (Job, 5 Nov): same art and branding as the workout share cards, one per theme. Post size, 1080 × 1350.
 // Theme backdrop shared by the monthly report and the posters (Job, 10 Dec: posters were plain)
 async function shareStage(W, H, mon) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), k = theme();
-  const SANS = '-apple-system, "SF Pro Display", system-ui, sans-serif', MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
+  const SANS = '-apple-system, "SF Pro Display", system-ui, sans-serif', MONO = SANS /* Agent uses the same font as the other themes (Job, 10 Dec) */;
   const F = (wt, px, fam = SANS) => `${wt} ${px}px ${fam}`;
   try { await document.fonts.ready; } catch (e) {}
   const img = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; setTimeout(() => r(null), 3000); });
@@ -5475,7 +5473,7 @@ async function shareMonth(d) {
 function reportRow() {
   const t = today(), last = addMonths(ymOf(t), -1);
   if (+t.slice(8) > 10 || !reportMonths().includes(last) || (UI.seenReport && UI.seenReport >= last)) return '';
-  return `<button class="li" data-a="month" data-k="${last}"><div class="grow"><div class="t">${esc(monthName(last).split(' ')[0])} report</div><div class="s">Your month in one picture, ready to share</div></div>${I.right}</button>`;
+  return `<button class="li" data-a="month" data-k="${last}"><div class="grow"><div class="t">${esc(monthName(last).split(' ')[0])} report</div><div class="s">Workouts, volume and records for the month</div></div>${I.right}</button>`;
 }
 
 // ---------- Badges ----------
@@ -7257,6 +7255,7 @@ const ACT = {
   swapEx: el => openSwap(+el.dataset.e),
   foldEx: el => { const ei = +el.dataset.e, e = A.ex[ei], shut = !!document.querySelector('#ex-' + ei + '.folded'); e.fold = !shut; persist('jd/active'); renderWorkout(); },
   month: el => showMonth(el.dataset.k),
+  monthShare: el => shareMonth(monthData(el.dataset.k)),
   allBadges: () => openBadges(),
   meas: () => openMeas(),
   a2hs: () => openInstallGuide(false),

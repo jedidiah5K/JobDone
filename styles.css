@@ -788,21 +788,22 @@ html.ob-on .ob-prog { background: var(--raised); }
 /* ============ Climbing: the classic (pre-v7) look Job prefers ============
    Cream panels pinned to the wall with the wall showing through, uppercase labels,
    boxed kg/reps cells, chunky buttons and a floating tab bar with a raised purple Start button. */
-:root:not([data-theme]) { --surface: #FFFDFA; --raised: #F6F2EC; --r2: 18px; --edge: rgba(43,33,58,.14); --lift: 0 1px 0 rgba(43,33,58,.04), 0 10px 26px -16px rgba(43,33,58,.28); }
-:root:not([data-theme]) .card { border: 0; box-shadow: inset 0 0 0 1px rgba(43,33,58,.08), var(--lift); border-radius: 18px; }
+:root:not([data-theme]) { --surface: #FFFDFA; --raised: #F6F2EC; --edge: rgba(43,33,58,.14); --lift: 0 1px 0 rgba(43,33,58,.04), 0 10px 26px -16px rgba(43,33,58,.28); }
+:root:not([data-theme]) .card { border: 0; box-shadow: inset 0 0 0 1px rgba(43,33,58,.08), var(--lift); border-radius: var(--r2); } /* same corners as the other themes (Job, 10 Dec) */
 :root:not([data-theme]) .card:not(.nextup) { background: color-mix(in srgb, #FFFDFA 90%, transparent); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
 :root:not([data-theme]) .card.nextup { border-color: transparent; }
 :root:not([data-theme]) .eyebrow { font-size: calc(12px * var(--ts, 1)); letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--muted); }
 :root:not([data-theme]) .card.nextup .eyebrow { text-transform: none; letter-spacing: 0; font-size: calc(13px * var(--ts, 1)); }
-:root:not([data-theme]) .btn { border-radius: 14px; border: 1.5px solid var(--edge); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
-:root:not([data-theme]) .btn.primary, :root:not([data-theme]) .card.nextup .btn { border-color: transparent; }
-:root:not([data-theme]) .btn.ghost, :root:not([data-theme]) .btn.link { border-color: transparent; box-shadow: none; }
+/* outline drawn inside, so Boulder buttons are the same size as in the other themes (Job, 10 Dec) */
+:root:not([data-theme]) .btn { border-radius: var(--r1); box-shadow: inset 0 0 0 1.5px var(--edge), 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+:root:not([data-theme]) .btn.primary, :root:not([data-theme]) .card.nextup .btn { box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+:root:not([data-theme]) .btn.ghost, :root:not([data-theme]) .btn.link { box-shadow: none; }
 /* logger: boxed cells and a chunky tick, like before */
 :root:not([data-theme]) .sets th { font-size: calc(11px * var(--ts, 1)); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-:root:not([data-theme]) .cell { height: 46px; border-radius: 14px; background: var(--surface); border: 1.5px solid var(--edge); font-size: min(calc(17px * var(--ts, 1)), 5.6vw); font-weight: 700; color: var(--text2); }
+:root:not([data-theme]) .cell { border-radius: var(--r1); background: var(--surface); border: 1.5px solid var(--edge); font-size: min(calc(17px * var(--ts, 1)), 5.6vw); font-weight: 700; color: var(--text2); }
 :root:not([data-theme]) .cell.edited { color: var(--text); border-color: var(--text2); }
 :root:not([data-theme]) .sets tr.done .cell { background: transparent; border-color: transparent; }
-:root:not([data-theme]) .check { width: 46px; height: 46px; border-radius: 16px; background: var(--surface); border: 1.5px solid var(--edge); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+:root:not([data-theme]) .check { border-radius: var(--r1); /* boxed, but the same size as the other themes (Job, 10 Dec) */ background: var(--surface); border: 1.5px solid var(--edge); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
 :root:not([data-theme]) tr.done .check { background: var(--green); border-color: var(--green); color: #fff; }
 :root:not([data-theme]) .sets tr.done td { background: color-mix(in srgb, var(--green) 13%, transparent); }
 :root:not([data-theme]) .sets tr.done td:first-child { border-radius: 16px 0 0 16px; } :root:not([data-theme]) .sets tr.done td:last-child { border-radius: 0 16px 16px 0; }
@@ -813,7 +814,7 @@ html.ob-on .ob-prog { background: var(--raised); }
 :root:not([data-theme]) .tab-start.live { background: var(--green); color: #fff; box-shadow: 0 8px 18px -8px rgba(46,139,78,.7); }
 :root:not([data-theme]) .tab-start span { display: none; }
 :root:not([data-theme]) #screen { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
-:root:not([data-theme]) .sets tbody tr + tr td { border-top: 0; }
+:root:not([data-theme]) .sets tbody tr + tr td { border-top-color: transparent; } /* line hidden, space kept: rows match the other themes */
 :root:not([data-theme]) .sgh { font-size: calc(12px * var(--ts, 1)); letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--muted); }
 
 /* ============ Theme wallpapers from Job's gallery (Oct 2026) ============
@@ -1043,11 +1044,11 @@ body::before { content: ""; position: fixed; z-index: 70; top: 0; left: 0; right
 .rc-hero.fin > *:not(svg):not(.fin-ridges) { position: relative; z-index: 1; }
 /* Agent: obsidian wallpaper, scope, red stamp */
 :root[data-theme="mono"] .fin-agent { background: radial-gradient(120% 80% at 50% -10%, rgba(224,48,60,.45), transparent 60%), var(--wp-agent) center top / cover, #0B0B0E; color: #fff; }
-.fin-agent .fin-eb { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: #E0303C; opacity: 1; }
+.fin-agent .fin-eb { font-family: var(--font); color: #E0303C; opacity: 1; }
 .fin-scope { position: absolute; right: -30px; top: calc(20px + env(safe-area-inset-top, 0px)); width: 210px; height: 210px; fill: none; stroke: rgba(255,255,255,.16); stroke-width: 1.5; z-index: 0; animation: finScope 1.2s var(--ease) both; }
 .fin-scope .dot { fill: #E0303C; stroke: none; }
 @keyframes finScope { from { transform: scale(1.4) rotate(-20deg); opacity: 0; } }
-.fin-stamp { display: inline-block; margin: 8px 0 4px; padding: 4px 12px; border: 2.5px solid #E0303C; border-radius: 6px; color: #E0303C; font: 800 15px/22px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .2em; text-transform: uppercase; transform: rotate(-4deg); animation: finStamp .35s .5s cubic-bezier(.2,1.6,.4,1) both; }
+.fin-stamp { display: inline-block; margin: 8px 0 4px; padding: 4px 12px; border: 2.5px solid #E0303C; border-radius: 6px; color: #E0303C; font: 800 15px/22px var(--font); letter-spacing: .2em; text-transform: uppercase; transform: rotate(-4deg); animation: finStamp .35s .5s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes finStamp { from { transform: rotate(-4deg) scale(2.2); opacity: 0; } }
 /* Skyline: comic burst with warped letters over halftone */
 :root[data-theme="spidey"] .fin-sky { background: radial-gradient(circle, rgba(226,35,26,.35) 2px, transparent 2.6px) 0 0 / 14px 14px, linear-gradient(180deg, #0D1A45, #142259); color: #fff; }
@@ -1187,7 +1188,6 @@ body:has(#recap) #sheets { z-index: 75; }
 /* Denser logging + fewer boxes (24 Oct, Job OK'd): Strong and Hevy fit 4-5 sets of a lift on screen */
 .sets td { padding: 1px 2px; }
 .cell { height: 36px; }
-:root:not([data-theme]) .cell { height: 40px; }
 .setup.empty { margin-top: var(--s1); padding-top: 2px; padding-bottom: 2px; }
 .tgt-line { margin-top: 2px; }
 .sets { margin-top: var(--s1); }
@@ -1351,7 +1351,7 @@ body:has(.sheet-wrap) #tour { visibility: hidden; } /* the plate loader or keypa
 :root .link.rm-set, :root[data-theme] .link.rm-set { color: var(--text2) !important; font-size: calc(15px * var(--ts, 1)); min-height: 44px; padding: 0 4px; }
 
 /* Finish-page seals and the ink press (6 Nov). Seals sit in the top-right corner so every finish page keeps its size. */
-.fin-seal { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 3; padding: 4px 8px; border: 2.5px solid currentColor; border-radius: 6px; font: 800 12px/18px ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .16em; text-transform: uppercase; rotate: -9deg; opacity: .92; pointer-events: none; }
+.fin-seal { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 3; padding: 4px 8px; border: 2.5px solid currentColor; border-radius: 6px; font: 800 12px/18px var(--font); letter-spacing: .16em; text-transform: uppercase; rotate: -9deg; opacity: .92; pointer-events: none; }
 .seal-cliffs { color: #B4441A; }
 .seal-climb { color: #6C3FD6; }
 .seal-spidey { color: #FFD21F; }
@@ -1564,7 +1564,7 @@ body:has(.sheet-wrap) #tour { visibility: hidden; } /* the plate loader or keypa
 /* Agent: red glow at the top, a thin red rule, typewriter titles */
 .po2.po-t-mono { background: radial-gradient(120% 70px at 50% 0, rgba(200,16,46,.22), transparent 70%), var(--surface) !important; }
 .po2.po-t-mono .po-h { box-shadow: inset 0 -1px 0 rgba(200,16,46,.35); margin-bottom: 8px; }
-.po2.po-t-mono .po-wk-h b { font-family: ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .08em; font-size: calc(17px * var(--ts, 1)); }
+.po2.po-t-mono .po-wk-h b { font-family: var(--font); text-transform: uppercase; letter-spacing: .08em; font-size: calc(17px * var(--ts, 1)); }
 .po2.po-t-mono .pill.pr { background: #C8102E; color: #fff; }
 /* Summit: the card takes the sky of the hour it was posted, with ridges along the bottom */
 .po2.po-t-cliffs { padding-bottom: 24px; }
@@ -2420,7 +2420,7 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 :root[data-theme="mono"] .far-view { background: radial-gradient(120% 70% at 50% 0%, rgba(200, 16, 46, .18), transparent 60%), #0B0B0E; }
 :root[data-theme="mono"] .far-in { position: relative; }
 :root[data-theme="mono"] .far-in::before { content: ''; position: absolute; left: 50%; top: 50%; width: min(78vw, 82vh); aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px solid rgba(200, 16, 46, .45); background: linear-gradient(rgba(200, 16, 46, .35), rgba(200, 16, 46, .35)) center / 1.5px 100% no-repeat, linear-gradient(90deg, rgba(200, 16, 46, .35), rgba(200, 16, 46, .35)) center / 100% 1.5px no-repeat; -webkit-mask: radial-gradient(circle, transparent 34%, #000 35%); mask: radial-gradient(circle, transparent 34%, #000 35%); pointer-events: none; }
-:root[data-theme="mono"] .far-big { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 600; letter-spacing: -.04em; }
+:root[data-theme="mono"] .far-big { font-family: var(--font); font-weight: 600; letter-spacing: -.04em; }
 :root[data-theme="mono"] .far-view.soon .far-big, :root[data-theme="mono"] .far-view.mine .far-big { color: #E0243F; }
 /* Summit: the same sky and ridges as the workout, in the theme's own ink */
 :root[data-theme="cliffs"] .far-view { background: var(--ridges) center bottom / 100% auto no-repeat, linear-gradient(180deg, var(--sky1, #5B9BCF) 0%, var(--sky2, #93C2E3) 45%, var(--sky3, #CFE5F1) 100%); }
@@ -2657,3 +2657,18 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .cw.join::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: 6px; margin-left: -3px; height: 18px; background: var(--fl); }
 /* Steps goal hit in Agent: its --pos is grey, so use the theme red (deslop, 10 Dec) */
 :root[data-theme="mono"] .ring-done { stroke: var(--red); }
+
+/* Monthly report page (Job, 11 Dec): sections, each number once */
+.rp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4) var(--s3); }
+.rp-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rp-t b, .rp-vol b { font-family: var(--font-display); font-size: calc(28px * var(--ts, 1)); line-height: calc(34px * var(--ts, 1)); font-weight: 700; letter-spacing: -.02em; }
+.rp-t span, .rp-vol span { font-size: calc(13px * var(--ts, 1)); line-height: calc(18px * var(--ts, 1)); color: var(--text2); }
+.rp-vol { display: flex; align-items: baseline; gap: var(--s2); }
+.rp-row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); padding: var(--s2) 0; }
+.rp-row + .rp-row { border-top: 1px solid var(--border); }
+.rp-row:first-child { padding-top: 0; } .rp-row:last-child { padding-bottom: 0; }
+.rp-row b { font-weight: 600; }
+.rp-row { font-size: calc(15px * var(--ts, 1)); }
+.rp .rc-bar:not(.was) i b, .rp .rc-mu i b { background: var(--accent); }
+:root[data-theme="mono"] .rp .rc-bar:not(.was) i b, :root[data-theme="mono"] .rp .rc-mu i b { background: var(--red); }
+.rp-more { padding-top: var(--s2); border-top: 1px solid var(--border); }
