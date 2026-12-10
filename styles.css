@@ -2624,3 +2624,37 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .po-also[open] .po-hide { display: inline; }
 /* 320-359 px phones with large text: headings and number boxes size to the screen so the tick stays on the card (break test, 9 Dec) */
 @media (max-width: 359px) { .sets th { font-size: min(calc(11px * var(--ts, 1)), 3.2vw) !important; letter-spacing: .02em !important; } .sets th:nth-child(2), .sets td.prev { padding-left: 8px; } .cell { min-width: 48px; } }
+
+/* Streak card + training calendar (Job, 10 Dec) */
+.st-card, .cal { --fl: var(--startc, var(--accent)); }
+.st-card { display: block; width: 100%; text-align: left; color: inherit; font: inherit; }
+.st-card .cap svg { width: 14px; height: 14px; vertical-align: -2px; }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin-top: var(--s3); }
+.st-fl { display: flex; flex-direction: column; align-items: center; gap: var(--s1); flex: none; }
+.st-ic { position: relative; width: 56px; height: 64px; display: grid; place-items: center; }
+.st-ic svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--fl); }
+.st-ic b { position: relative; margin-top: 16px; font-size: calc(22px * var(--ts, 1)); font-weight: 800; color: #fff; }
+.st-u { font-weight: 700; color: var(--fl); font-size: calc(15px * var(--ts, 1)); text-transform: uppercase; letter-spacing: .04em; }
+.cal-mini { display: grid; grid-template-columns: repeat(7, 12px); gap: 8px; }
+.cal-mini i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--border); display: block; }
+.cal-mini i.on { background: var(--text); box-shadow: none; }
+.cal-mini i.now { box-shadow: inset 0 0 0 2px var(--text); }
+.cal-mini i.fut { opacity: .5; }
+.cal-mini i.x { visibility: hidden; }
+.pg-h { margin-top: var(--s4); }
+.pg-h h2 { margin: 0; }
+.cal h2 { margin: 0; }
+.cal .btn.icon svg { width: 18px; height: 18px; }
+.cal-k { grid-template-columns: repeat(2, 1fr); }
+.cal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 40px; gap: var(--s2) var(--s1); margin-top: var(--s4); align-items: center; justify-items: center; }
+.cal-g .ch { font-size: calc(13px * var(--ts, 1)); color: var(--text2); font-weight: 600; }
+.cd { width: min(40px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-size: calc(15px * var(--ts, 1)); font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1.5px var(--border); color: var(--text); padding: 0; border: 0; background: none; }
+.cd.on { background: var(--text); color: var(--bg); box-shadow: none; cursor: pointer; }
+.cd.on svg { width: 55%; height: 55%; }
+.cd.now { box-shadow: inset 0 0 0 2px var(--text); font-weight: 700; }
+.cd.fut { color: var(--text2); }
+.cd.x { box-shadow: none; color: var(--muted); opacity: .6; }
+.cw { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--border); font-size: calc(13px * var(--ts, 1)); font-weight: 700; }
+.cw.on { background: var(--fl); color: #fff; box-shadow: none; }
+.cw.on svg { width: 16px; height: 16px; }
+.cw.join::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: 6px; margin-left: -3px; height: 18px; background: var(--fl); }

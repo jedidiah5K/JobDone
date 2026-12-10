@@ -988,7 +988,7 @@ function render() {
   const tab = (k, label, ic) => `<button class="tab ${NAV.tab === k ? 'on' : ''}" data-a="tab" data-k="${k}" aria-label="${label}" ${NAV.tab === k ? 'aria-current="page"' : ''}>${ic}<span>${label}</span></button>`;
   $('#tabs').innerHTML = tab('today', 'Today', I.today) + frTab() +
     tabStartHTML() +
-    tab('progress', 'Progress', I.progress) + tab('me', 'Me', I.me);
+    tab('progress', 'Me', I.me) + tab('me', 'Settings', IC.gear); // Job 10 Dec: Progress became Me, Me became Settings (keys kept)
   renderWorkout();
   screenChanged(); wireSwipe(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
 }
@@ -1358,9 +1358,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v250';
+const NEWS_ID = '2026-12-v252';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Me and Settings', 'Your ID card, streak and progress charts now live together under Me. Tap the streak to see a calendar of every day you trained. All the settings moved to their own Settings tab.'],
   ['Fits small phones', 'On small screens with large text, the tick button, Progress tabs and Rewards stamps stay on screen. Split settings and step counts only take sensible numbers, and the greeting uses your first name.'],
   ['Sturdier logging', 'A typo can’t log 99,999 kg any more, and 57,5 on a comma keyboard saves as 57.5. Imports and backups skip broken rows instead of breaking the app, and long workout names fit on share cards.'],
   ['Party fixes', 'Joining a second party asks before you leave the first. Friends who were invited but never joined aren’t on your card or post, and can’t end up running the party.'],
@@ -1383,10 +1384,10 @@ const NEWS = [
   ['Party extras', 'Send a 👊 or 🔥 to a friend, ask for a spot, and see their rest count down. If a friend just did the lift you’re on, their set shows under it, with a heads-up when you can leave the plates on. If whoever started the party leaves, someone else takes over.'],
   ['Target line off', 'The “Target:” line under each lift is off now. Turn it back on in Settings → Workouts.'],
   ['Team card', 'After a party workout, pick Team on the share card to show everyone’s kg and who lifted most. Posts to your feed show the team too.'],
-  ['Compare with any date', 'Progress → Compare puts you on any past day next to you now: weight, measurements, the top set of every lift and how much you trained.'],
+  ['Compare with any date', 'Me → Compare puts you on any past day next to you now: weight, measurements, the top set of every lift and how much you trained.'],
   ['Friends in comments', 'Tap a friend’s face or name in the comments to see their card.'],
   ['Party tweaks', 'Take turns is on when a party starts. Invite friends from the button next to the gear. When someone leaves or finishes, everyone sees it straight away.'],
-  ['Recovery code', 'Save the code we show you. If you forget your password, tap Forgot password on the sign-in screen and use it to set a new one. Make a new code any time in Me → Account.'],
+  ['Recovery code', 'Save the code we show you. If you forget your password, tap Forgot password on the sign-in screen and use it to set a new one. Make a new code any time in Settings → Account.'],
   ['Train with friends', 'Start a party from Friends or the workout gear. Take turns tells you whose set is next, and Party settings has No rush, Same rest, Wait for me, Nudge and a party code for gym buddies who aren’t friends yet.'],
   ['Match your friend', 'Join a party and the app offers to match their sets and rest. If they move on to the next lift before you, you’ll see it.'],
   ['Faster invites', 'Invites, friend requests and “Your turn” arrive straight away. With the app open, the Join button shows up the moment you’re invited.'],
@@ -2798,14 +2799,48 @@ function ratePerMonth() {
   const a = l[0], b = l[l.length - 1]; const d = daysBetween(a.d, b.d); if (d < 14) return null;
   return (b.w - a.w) / d * 30.44;
 }
-function streakText() {
-  const ws = ix().ws.filter(w => !w.skipped); if (!ws.length) return 'No workouts yet';
-  const weeks = new Set(ws.map(w => mondayOf(w.date)));
-  const rest = new Set(S.profile.restWeeks || []);
+function streakInfo() {
+  const ws = ix().ws.filter(w => !w.skipped), weeks = new Set(ws.map(w => mondayOf(w.date))), rest = new Set(S.profile.restWeeks || []);
   let k = 0, m = mondayOf(today());
   if (!weeks.has(m)) m = addDays(m, -7);
   while (weeks.has(m) || rest.has(m)) { if (weeks.has(m)) k++; m = addDays(m, -7); }
+  return { k, n: ws.length, weeks, rest };
+}
+function streakText() {
+  const { k, n } = streakInfo(); if (!n) return 'No workouts yet';
   return k ? `${k}-week streak` : 'Train this week to start a streak';
+}
+// ---------- Streak card and training calendar (Job, 10 Dec, from a running app's You page) ----------
+const FLAME = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M24 2c2 9 12 14 12 26 0 3-.6 5.6-1.8 7.8 3.2-2 5-5.8 5-9.8 6 5 8.8 11 8.8 16C48 52 37 56 24 56S0 52 0 42c0-9 6-14 10-22 1 5 3 8 6 9-1-11 4-20 8-27z"/></svg>';
+const DB_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>';
+function calDays() { const m = {}; for (const w of ix().ws) if (!w.skipped && !m[w.date]) m[w.date] = w.id; return m; } // shortcut: first workout of the day opens; fine until people log two a day often
+function calMonth(ym) { // weeks Mon-Sun covering the month
+  const first = ym + '-01', last = addDays(ymOf(addDays(first, 31)) + '-01', -1), out = [];
+  for (let m = mondayOf(first); m <= last; m = addDays(m, 7)) out.push(Array.from({ length: 7 }, (_, i) => addDays(m, i)));
+  return out;
+}
+function streakCard() {
+  const { k, n } = streakInfo(), days = calDays(), ym = ymOf(today()), t = today();
+  const dots = calMonth(ym).map(wk => wk.map(d => `<i class="${d.slice(0, 7) !== ym ? 'x' : days[d] ? 'on' : d === t ? 'now' : d > t ? 'fut' : ''}"></i>`).join('')).join('');
+  return `<button class="card st-card" data-a="cal" aria-label="Streak ${k} weeks. Open your training calendar"><div class="row between"><span class="eyebrow">Streak</span><span class="cap">This month ${I.right}</span></div>
+  <div class="st-row"><div class="st-fl"><span class="st-ic">${FLAME}<b class="num">${k}</b></span><span class="st-u">${k === 1 ? 'Week' : 'Weeks'}</span></div><div class="cal-mini">${dots}</div></div>
+  ${n ? '' : '<div class="cap">Log a workout and it shows up here.</div>'}</button>`;
+}
+function calHTML(ym) {
+  const { k, weeks, rest } = streakInfo(), days = calDays(), t = today(), now = ymOf(t);
+  const nMonth = Object.keys(days).filter(d => d.slice(0, 7) === ym).length, firstEver = Object.keys(days).sort()[0] || t;
+  const prev = ymOf(addDays(ym + '-01', -1)), next = ymOf(addDays(ym + '-01', 31));
+  const cells = calMonth(ym).map(wk => {
+    const m = wk[0], on = weeks.has(m), rs = rest.has(m), cur = m === mondayOf(t), prevOn = weeks.has(addDays(m, -7)) || rest.has(addDays(m, -7));
+    return wk.map(d => { const id = days[d], out = d.slice(0, 7) !== ym, n = +d.slice(8);
+      if (out) return `<span class="cd x">${n}</span>`;
+      if (id) return `<button class="cd on" data-a="calDay" data-id="${id}" aria-label="${esc(fmtDate(d, { wd: true }))}, trained">${DB_IC}</button>`;
+      return `<span class="cd${d === t ? ' now' : d > t ? ' fut' : ''}">${n}</span>`; }).join('')
+      + `<span class="cw${on || rs ? ' on' : ''}${(on || rs) && prevOn ? ' join' : ''}${cur ? ' cur' : ''}" aria-label="${on ? 'Streak week' : rs ? 'Rest week' : 'No workout this week'}">${cur && on ? `<b class="num">${k}</b>` : on ? I.check || '' : rs ? 'R' : ''}</span>`;
+  }).join('');
+  return `<div class="cal"><div class="row between"><h2>${esc(monthName(ym))}</h2><div class="row g2"><button class="btn sm icon" data-a="calM" data-k="${prev}" aria-label="Previous month" ${prev < ymOf(firstEver) ? 'disabled' : ''}>${I.left}</button><button class="btn sm icon" data-a="calM" data-k="${next}" aria-label="Next month" ${ym >= now ? 'disabled' : ''}>${I.right}</button></div></div>
+  <div class="kpis cal-k"><div class="kpi"><b class="num">${plural(k, 'week')}</b><span>your streak</span></div><div class="kpi"><b class="num">${nMonth}</b><span>${nMonth === 1 ? 'day' : 'days'} trained</span></div></div>
+  <div class="cal-g">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="ch">${d}</span>`).join('')}<span class="ch"></span>${cells}</div></div>`;
 }
 function prRow(p) {
   return `<button class="li" data-a="openEx" data-name="${esc(p.ex)}"><div class="grow"><div class="t">${esc(p.ex)}</div><div class="s">${esc(fmtDate(p.date, { wd: true }))} · ${p.types.map(t => esc(t)).join(', ')}</div></div><span class="fw6 num">${setStr(p.set)}</span><span class="pill pr">PR</span></button>`;
@@ -2871,7 +2906,13 @@ function viewSplitEdit({ id }) {
 function viewProgress() {
   const segs = [['body', 'Body'], ['strength', 'Strength'], ['volume', 'Volume'], ['insights', 'Insights'], ['history', 'History']];
   const inner = ({ body: progBody, strength: progStrength, volume: progVolume, insights: progInsights, history: progHistory })[NAV.prog]();
-  return `<div class="stack"><div class="top"><h1>Progress</h1><button class="btn sm" data-a="compare">Compare</button></div>
+  const p = S.profile, lw = latestWeight();
+  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(myName() || 'You')}</h1></div></div>
+  ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
+  ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
+  ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
+  ${streakCard()}
+  <div class="row between pg-h"><h2>Progress</h2><button class="btn sm" data-a="compare">Compare</button></div>
   <div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" class="${NAV.prog === k ? 'on' : ''}" aria-selected="${NAV.prog === k}" data-a="prog" data-k="${k}">${l}</button>`).join('')}</div>${inner}</div>`;
 }
 function progBody() {
@@ -2892,7 +2933,7 @@ function progBody() {
     <button class="link" data-a="weights">All weight entries</button></div>
   ${measCard()}
   <div class="card"><div class="card-h"><span class="eyebrow">Steps · last 30 days</span><button class="mh32 cap" data-a="steps">Add</button></div>
-    ${st.any ? barChart({ bars: st.bars, line: st.avg, h: 140 }) + '<div class="mt2 legend"><span><i style="background:var(--text2)"></i>Daily</span><span><i style="background:var(--accent)"></i>7-day average</span></div>' : '<div class="empty">No steps logged yet. Tap Add, or set up the evening shortcut in Me → Steps.</div>'}
+    ${st.any ? barChart({ bars: st.bars, line: st.avg, h: 140 }) + '<div class="mt2 legend"><span><i style="background:var(--text2)"></i>Daily</span><span><i style="background:var(--accent)"></i>7-day average</span></div>' : '<div class="empty">No steps logged yet. Tap Add, or set up the evening shortcut in Settings → Steps.</div>'}
   </div>`;
 }
 function steps30() {
@@ -2903,7 +2944,7 @@ function steps30() {
 }
 function viewWeights() {
   const l = weightList().reverse();
-  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><div><div class="eyebrow">Progress</div><h1>Weight log</h1></div><button class="btn sm" data-a="weighDate">Add entry</button></div>
+  return `<div class="stack">${backBtn('Me')}<div class="pt0 top"><div><div class="eyebrow">Me</div><h1>Weight log</h1></div><button class="btn sm" data-a="weighDate">Add entry</button></div>
   ${l.some(e => e.src === 'estimated') ? `<div class="card est-note"><b>${plural(l.filter(e => e.src === 'estimated').length, 'entry is an estimate', 'entries are estimates')}</b><span>They were filled in from your starting numbers, not weighed. They show as hollow points, are marked Estimated below, and never count toward badges. Tap one to replace it with a real weigh-in.</span></div>` : ''}
   <div class="card"><div class="list">${l.map(e => `<button class="li" data-a="weighDate" data-d="${e.d}"><div class="grow"><div class="t">${esc(fmtDate(e.d, { wd: true, y: true }))}</div><div class="s">${e.src === 'estimated' ? '<span class="est-tag">Estimated</span>' : e.src === 'import' ? 'Imported' : 'Logged'}</div></div><span class="fw6 num">${bw(e.w)} ${U()}</span>${I.right}</button>`).join('')}</div></div></div>`;
 }
@@ -2922,7 +2963,7 @@ function viewCompare(v) {
     return a && b && a.top && b.top && b.date > d ? { b: g.b, a, z: b } : null; }).filter(Boolean);
   const win = day => ix().ws.filter(w => !w.skipped && w.date <= day && daysBetween(w.date, day) < 28);
   const wa = win(d), wb = win(t);
-  return `<div class="stack">${backBtn('Progress')}<div class="pt0 top"><div><div class="eyebrow">Progress</div><h1>Compare</h1></div></div>
+  return `<div class="stack">${backBtn('Me')}<div class="pt0 top"><div><div class="eyebrow">Me</div><h1>Compare</h1></div></div>
   <div class="card"><div class="field"><label for="cmp-d">You on</label><input class="input" type="date" id="cmp-d" data-in="cmpDate" value="${d}" max="${addDays(t, -1)}"></div>
     <div class="mt2 row g2 wrap">${[[30, '1 month'], [91, '3 months'], [182, '6 months'], [365, '1 year']].map(([k, l]) => `<button class="btn sm${daysBetween(d, t) === k ? ' on' : ''}" data-a="cmpAgo" data-k="${k}">${l} ago</button>`).join('')}</div></div>
   <div class="card"><div class="card-h"><span class="eyebrow">Body</span></div><table class="tbl">${head}${row('Weight (' + U_ + ')', wt ? wt.w : null, wn ? wn.w : null, x => bw(x))}${mRows}</table>
@@ -3408,22 +3449,19 @@ function meParts() {
 `
   };
 }
-function viewMe() {
-  const p = S.profile, lw = latestWeight();
+function viewMe() { // Settings tab (Job, 10 Dec): the profile and ID card moved to the Me tab
+  const p = S.profile;
   const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
-  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(myName() || 'You')}</h1></div></div>
-  ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
-  ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
-  ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
-  <section><div class="sgh">Settings</div><div class="sgrp">
-    ${ME_GROUPS.filter(([k]) => k !== 'steps' || true).map(([k, t, d]) => `<button class="xr me-xr" data-a="meGroup" data-k="${k}"><i class="me-ic">${IC['me_' + k] || ''}</i><span class="grow">${t}<span class="s">${sub[k] || d}</span></span>${I.right}</button>`).join('')}
-  </div></section>
+  return `<div class="stack"><div class="top"><h1>Settings</h1></div>
+  <div class="sgrp">
+    ${ME_GROUPS.map(([k, t, d]) => `<button class="xr me-xr" data-a="meGroup" data-k="${k}"><i class="me-ic">${IC['me_' + k] || ''}</i><span class="grow">${t}<span class="s">${sub[k] || d}</span></span>${I.right}</button>`).join('')}
+  </div>
   <p class="tc cap beta-foot">Job’s Done early beta</p>
 </div>`;
 }
 function viewSet(top) {
   const g = ME_GROUPS.find(x => x[0] === top.k) || ME_GROUPS[0];
-  return `<div class="stack">${backBtn('Me')}<div class="top pt0"><div><div class="eyebrow">Settings</div><h1>${g[1]}</h1></div></div>
+  return `<div class="stack">${backBtn('Settings')}<div class="top pt0"><div><div class="eyebrow">Settings</div><h1>${g[1]}</h1></div></div>
 ${(h => (h.match(/class="sgh"/g) || []).length === 1 ? h.replace(/<div class="sgh">[^<]*(<[^>]+>[^<]*)*?<\/div>/, '') : h)(meParts()[g[0]])}
 </div>`; // one section: its heading would repeat the page title
 }
@@ -4528,14 +4566,14 @@ function clank(big = 1, delay = 0) {
 
 // Plain-English meanings for the numbers the app shows. Opened from the small (i) buttons.
 const GLOSSARY = [
-  ['rpe', 'RPE (how hard a set felt)', 'A 6 to 10 score after a set. 10 means you could not have done another rep, 9 means one more was left, 8 means two were left, and 6 or 7 felt fairly easy. Most working sets land around 7 to 9. Turn it on or off in Me.'],
+  ['rpe', 'RPE (how hard a set felt)', 'A 6 to 10 score after a set. 10 means you could not have done another rep, 9 means one more was left, 8 means two were left, and 6 or 7 felt fairly easy. Most working sets land around 7 to 9. Turn it on or off in Settings.'],
   ['ss', 'Superset', 'Two exercises done back to back. Rest starts after the second one, then you go back to the first. It saves time and works well for pairs like curls and pushdowns.'],
   ['equip', 'Pin-loaded vs plate-loaded machine', 'A pin-loaded machine has a stack of weights you pick with a pin. A plate-loaded machine takes the same plates as a barbell. The same lift feels different on each, and on a Smith, barbell or dumbbells, so each one keeps its own history, PRs and previous numbers.'],
   ['unirest', 'Rest between sides', 'Studies show training one side barely tires the other side, and your left side keeps resting while your right side works. So a short break of up to 30 seconds is enough between sides. Your full rest comes after the right side.'],
   ['e1rm', 'e1RM (estimated one-rep max)', 'The most you could likely lift for a single rep, worked out from a set you did. 80 kg for 8 reps works out to about 100 kg. It lets sets with different reps be compared fairly.'],
   ['volume', 'Volume', 'Weight × reps, added up across sets. 3 sets of 10 at 50 kg is 1,500 kg. Warm-up sets don’t count.'],
   ['pr', 'PRs (personal records)', 'You get at most one PR per exercise per workout, and left and right sides count as one lift. Heaviest: more weight than ever before. e1RM: your strongest set ever once reps are taken into account. Reps: more reps than ever at a weight you’ve lifted before.'],
-  ['target', 'Today’s target', 'If you reached the top of your rep range last time, the target adds a small weight jump and aims for the bottom of the range. Otherwise it keeps the weight and asks for one more rep. The range comes from Me if you set one, otherwise from the split’s range for that lift. You can turn targets off in Me too.'],
+  ['target', 'Today’s target', 'If you reached the top of your rep range last time, the target adds a small weight jump and aims for the bottom of the range. Otherwise it keeps the weight and asks for one more rep. The range comes from Me if you set one, otherwise from the split’s range for that lift. You can turn targets off in Settings too.'],
   ['muscle', 'Sets per muscle', 'Working sets this week for each muscle, with the grey marker showing your 4-week average. Left and right sides of one exercise count as half a set each, which is why you can see 3.5.'],
   ['strength', 'Weight vs strength', 'Both lines start at 100% in the same week. Strength is the middle value of your e1RMs across lifts. If weight falls while strength holds, you are losing fat and keeping muscle.'],
   ['rotation', 'Rotation and Next up', 'Your splits in the order you train them. Next up is the split after the last one you did, so if you skip a day nothing gets out of order. Change the order in Splits → Rotation.'],
@@ -4653,7 +4691,7 @@ function askUniRest() {
     <div class="uni-t num mt3" aria-live="polite">${t()}</div>
     <div class="rel"><div class="ruler" id="uni-dial" style="--tw:${UNI_D.px}px"><div class="ruler-in">${Array.from({ length: UNI_D.n }, (_, i) => { const m = (i * UNI_D.step) % 30 === 0; return `<i class="${m ? 'm' : ''}">${m ? `<b>${clock(i * UNI_D.step)}</b>` : ''}</i>`; }).join('')}</div></div><span class="ruler-mark"></span></div>
     <div class="cap uni-rec">30 seconds is a good start. Slide to 0:00 for no timer.</div>
-    <button class="btn block primary mt3" data-k="save">Use this</button><div class="cap mt2">Change it later in Me → Workouts.</div></div>`, {
+    <button class="btn block primary mt3" data-k="save">Use this</button><div class="cap mt2">Change it later in Settings → Workouts.</div></div>`, {
     label: 'Rest between sides',
     mount: b => {
       // Same slide-to-pick tick ruler as the reps and kg keypad (Job, 23 Nov), 5 s steps.
@@ -6489,7 +6527,7 @@ function renderWelcome() {
       <p class="m0 cap">Five dates were written twice, so each repeat moved to the next likely day. Change any that are wrong.</p>
       ${MOVED.map(m => { const i = findSeedIdx(m.d, m.s); if (i < 0) return ''; const cur = (welcomeOv[i] || {}).d || m.d; return `<label class="g3 row between"><span class="f15 grow">${esc(m.label)}</span><input class="input sm" type="date" style="width:160px" id="mv-${i}" data-in="wlDate" data-i="${i}" value="${cur}"></label>`; }).join('')}
       ${(() => { const i = findSeedIdx(NONAME.d, NONAME.s); if (i < 0) return ''; const cur = (welcomeOv[i] || {}).s || NONAME.s; return `<label class="g3 row between"><span class="f15 grow">${esc(fmtDate(NONAME.d))} had no split name. It matches</span><select class="input sm" style="width:160px" id="nn-${i}" data-in="wlSplit" data-i="${i}">${splitNames.map(s => `<option ${s === cur ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>`; })()}
-      <details><summary class="link">Other cleanup (${ASSUMPTIONS.length})</summary><ul class="assume">${ASSUMPTIONS.map(a => `<li>${esc(a)}</li>`).join('')}</ul><p class="cap">You can fix any single workout later from Progress → History → Edit.</p></details>
+      <details><summary class="link">Other cleanup (${ASSUMPTIONS.length})</summary><ul class="assume">${ASSUMPTIONS.map(a => `<li>${esc(a)}</li>`).join('')}</ul><p class="cap">You can fix any single workout later from Me → History → Edit.</p></details>
     </div>
     <button class="mh52 f17 btn primary block" data-a="doImport">Import and open Job’s Done</button>
     <button class="self-c link" data-a="skipImport">Start without my history</button>
@@ -6551,7 +6589,7 @@ function restoreFile(file, replacing) {
     const txt = String(rd.result); let st = null, what = '';
     if (/\.json$/i.test(file.name) || /^\s*\{/.test(txt)) {
       try { st = stateFromBackup(JSON.parse(txt)); } catch (e) { st = null; }
-      if (!st) { toast('That file isn’t a Job’s Done backup. Use Me → Account and data → Export backup (JSON).', 4500); return; }
+      if (!st) { toast('That file isn’t a Job’s Done backup. Use Settings → Account and data → Export backup (JSON).', 4500); return; }
       what = 'Restored your backup';
     } else {
       const res = csvToWorkouts(txt); if (res.err) { toast(esc(res.err), 4500); return; }
@@ -6771,8 +6809,8 @@ function obBody(k) {
     <div class="field"><label for="ob-pw">Password</label><div class="pw-wrap"><input class="input" id="ob-pw" type="password" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters"><button type="button" class="pw-eye link" id="ob-eye" aria-label="Show password">Show</button></div></div>
     <label class="g2 row cap si-age"><input type="checkbox" id="ob-age" class="cbox"><span>I’m 13 or older and I agree to the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="terms.html" target="_blank" rel="noopener">Terms</a>.</span></label>
     <input id="ob-web" name="website" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
-    <p class="m0 cap">You stay signed in. Two-step sign-in is optional in Me → Account.</p>`;
-  if (k === 'unit') return `<h1 class="ob-t">Kilos or pounds?</h1><p class="sec ob-s">For every weight you log. You can switch later in Me.</p>
+    <p class="m0 cap">You stay signed in. Two-step sign-in is optional in Settings → Account.</p>`;
+  if (k === 'unit') return `<h1 class="ob-t">Kilos or pounds?</h1><p class="sec ob-s">For every weight you log. You can switch later in Settings.</p>
     <div class="tmpl">${[['kg', 'Kilograms', 'kg'], ['lb', 'Pounds', 'lb']].map(([u, n, d]) => `<button data-unit="${u}" class="${OB.unit === u ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
   // Name and height moved out (Dec 2026 reel): name is asked with the account, height lives in Me.
   if (k === 'you') return `<h1 class="ob-t">What do you weigh?</h1><p class="sec ob-s">Both optional. They start your body weight chart. Only you can see them.</p>
@@ -6792,13 +6830,13 @@ function obBody(k) {
     <div class="rc-grid">${tiles.map(([x, n, d]) => `<button class="rc-tile ${(OB.where || 'gym') === x ? 'on' : ''}" data-where="${x}"><span class="rc-t"><b>${esc(n)}</b><span class="cap">${esc(d)}</span></span><span class="rc-ic">${rcIcon(x)}</span></button>`).join('')}</div>`; }
   if (k === 'exp') return `<h1 class="ob-t">How long have you been lifting?</h1><p class="sec ob-s">Newer lifters get higher reps to learn the moves. You can change any target later.</p>
     <div class="tmpl">${Object.entries(OB_EXP).map(([e, [n, d, lo, hi]]) => `<button data-exp="${e}" class="${OB.exp === e ? 'on' : ''}"><b>${n}</b><span>${d} · ${lo} to ${hi} reps</span></button>`).join('')}</div>`;
-  if (k === 'theme') return `<h1 class="ob-t">Pick your look</h1><p class="sec ob-s">Tap one to try it on this screen. Each theme has its own scenery and its own voice when you finish a set. You can switch any time in Me.</p>
+  if (k === 'theme') return `<h1 class="ob-t">Pick your look</h1><p class="sec ob-s">Tap one to try it on this screen. Each theme has its own scenery and its own voice when you finish a set. You can switch any time in Settings.</p>
     <div class="ob-themes">${THEMES.map(t => `<button data-th="${t.k}" class="${OB.theme === t.k ? 'on' : ''}"><i class="thp thp-${t.k}"></i><b>${t.name}</b><em class="ob-desc">${t.desc}</em><span>“${esc(pick(THEME_MSG[t.k].great))}”</span></button>`).join('')}</div>`;
   if (k === 'prefs') {
     const P = OB.prefs, row = (f, t, d) => `<div class="xr"><span class="grow">${t}<span class="s">${d}</span></span>${swi(!!P[f], '', `data-pf="${f}"`)}</div>`;
-    return `<h1 class="ob-t">Sounds and alerts</h1><p class="sec ob-s">Pick what you want. You can change any of these later in Me.</p>
+    return `<h1 class="ob-t">Sounds and alerts</h1><p class="sec ob-s">Pick what you want. You can change any of these later in Settings.</p>
     <section><div class="sgh">Sound</div><div class="sgrp">${row('sound', 'Sounds', 'A short chime when you finish a set or a rest. Plays over your music. Turn silent mode off to hear it')}</div></section>
-    ${HOSTED ? `<section><div class="sgh">Notifications</div><div class="sgrp">${row('push', 'Rest finished', pushReady() ? 'A notification when the timer ends, even when your phone is locked' : 'Available once Job’s Done is on your Home Screen. Turn it on later in Me')}</div></section>` : ''}
+    ${HOSTED ? `<section><div class="sgh">Notifications</div><div class="sgrp">${row('push', 'Rest finished', pushReady() ? 'A notification when the timer ends, even when your phone is locked' : 'Available once Job’s Done is on your Home Screen. Turn it on later in Settings')}</div></section>` : ''}
     <section><div class="sgh">Reminders</div><div class="sgrp">${row('weigh', 'Daily weigh-in', 'Asks for your weight the first time you open the app each day')}</div></section>
     <section><div class="sgh">During workouts</div><div class="sgrp">${row('autoRest', 'Start rest automatically', 'The timer starts when you tick off a set')}
     ${row('wake', 'Keep screen awake', 'While a workout is open')}
@@ -6806,7 +6844,7 @@ function obBody(k) {
   }
   if (k === 'train') {
     const P = OB.prefs, seg = (f, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-pv="${f}" data-v="${v}" class="${String(P[f]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    return `<h1 class="ob-t">How you train</h1><p class="sec ob-s">A few defaults for your workouts. All of them live in Me if you change your mind.</p>
+    return `<h1 class="ob-t">How you train</h1><p class="sec ob-s">A few defaults for your workouts. All of them live in Settings if you change your mind.</p>
     <div class="field"><span class="lbl">Rest between sets</span>${seg('rest', [[90, '1:30'], [120, '2:00'], [180, '3:00'], [240, '4:00'], [300, '5:00']])}</div>
     <div class="field"><span class="lbl">How you count weight on a barbell</span>${seg('bar', [[0, 'Plates only'], [1, 'Include the bar']])}<p class="m0 mt1 cap">${OB.unit === 'lb' ? (P.bar ? 'Two 45 lb plates on a 45 lb bar logs as 135 lb.' : 'Two 45 lb plates logs as 90 lb, whatever the bar.') : P.bar ? 'Two 20 kg plates on a 20 kg bar logs as 60 kg.' : 'Two 20 kg plates logs as 40 kg, whatever the bar.'}</p></div>
     <div class="field"><span class="lbl">Rep range <span class="cap">(optional)</span></span><p class="m0 cap">Not sure? Leave it on Auto and we’ll use your plan’s range.</p>${repPick(P.repLo, P.repHi, 'ob')}</div>
@@ -6818,8 +6856,8 @@ function obBody(k) {
     <details class="card ob-imp" ${OB.importFile ? 'open' : ''}><summary class="link">Coming from Strong, Hevy or another app? Bring your history</summary><div class="mt3 stack">
       <p class="m0 cap">In your old app, find Export data in its settings and save your workouts as a CSV file, then choose it here. Your history, PRs and charts start where you left off.</p>
       <label class="btn block" for="ob-file">${OB.importFile ? 'Chosen: ' + esc(OB.importFile.name) : 'Choose CSV file'}</label><input type="file" id="ob-file" accept=".csv,text/csv" hidden>
-      <p class="m0 cap">${OB.importFile ? 'It will be added when you tap Start training.' : 'You can also import later in Me → Import workouts from CSV.'}</p>
-      <p class="m0 cap">Have a Job’s Done backup (a JSON file from Me → Export)?</p>
+      <p class="m0 cap">${OB.importFile ? 'It will be added when you tap Start training.' : 'You can also import later in Settings → Import workouts from CSV.'}</p>
+      <p class="m0 cap">Have a Job’s Done backup (a JSON file from Settings → Export)?</p>
       <label class="btn block" for="wl-file">Restore a backup</label><input type="file" id="wl-file" accept=".json,.csv,application/json,text/csv" data-in="wlFile" hidden></div></details>
     <div class="tmpl">${obPlanList().map(([k2, t]) => `<button data-t="${k2}" class="${(OB.plan || rec) === k2 ? 'on' : ''}"><b>${esc(t.n)}${k2 === rec ? ' <em class="ob-rec">Suggested</em>' : ''}</b><span>${esc(t.d)}</span></button>`).join('')}</div>
 `;
@@ -6887,7 +6925,7 @@ function renderWelcomePublic() {
   qa('[data-pv]').forEach(b => b.onclick = () => { const v = +b.dataset.v; OB.prefs[b.dataset.pv] = v; renderWelcomePublic(); });
   qa('[data-pf]').forEach(b => b.onclick = async () => {
     const f = b.dataset.pf, on = !OB.prefs[f];
-    if (f === 'push' && on) { if (!pushReady()) { toast('Add Job’s Done to your Home Screen first. You can turn this on later in Me.'); return; } if (!(await obPushAsk())) return; }
+    if (f === 'push' && on) { if (!pushReady()) { toast('Add Job’s Done to your Home Screen first. You can turn this on later in Settings.'); return; } if (!(await obPushAsk())) return; }
     OB.prefs[f] = on; renderWelcomePublic();
   });
   qa('[data-mfa]').forEach(b => b.onclick = () => { OB.mfa = b.dataset.mfa === '1'; renderWelcomePublic(); });
@@ -6994,7 +7032,7 @@ function importCSVFile(file) {
     const dates = fresh.map(w => w.date).sort();
     const sh = openSheet(`<div class="stack"><h2>Import preview</h2>
       <div class="kpis"><div class="kpi"><b>${fresh.length}</b><span>new workouts</span></div><div class="kpi"><b>${fresh.reduce((a, w) => a + wSets(w), 0)}</b><span>sets</span></div><div class="kpi"><b>${res.list.length - fresh.length}</b><span>already here</span></div></div>
-      ${dates.length ? `<div class="cap">${fmtDate(dates[0], { y: true })} to ${fmtDate(dates[dates.length - 1], { y: true })}. ${res.lb ? 'Weights are read as pounds.' : 'Weights are read as kg.'} If that’s wrong, change your unit in Me first.</div>` : ''}
+      ${dates.length ? `<div class="cap">${fmtDate(dates[0], { y: true })} to ${fmtDate(dates[dates.length - 1], { y: true })}. ${res.lb ? 'Weights are read as pounds.' : 'Weights are read as kg.'} If that’s wrong, change your unit in Settings first.</div>` : ''}
       ${unknown.length ? `<div class="note">New exercise names (added as custom): ${esc(unknown.join(', '))}</div>` : ''}
       <button class="btn primary block" id="ci-go" ${fresh.length ? '' : 'disabled'}>Import ${plural(fresh.length, 'workout')}</button><button class="btn ghost block" data-a="closeSheet">Cancel</button></div>`, {
       label: 'Import preview',
@@ -7101,6 +7139,9 @@ const ACT = {
   weighDate: el => openWeighIn(el.dataset.d || null, false),
   weights: () => go({ v: 'weights' }),
   compare: () => go({ v: 'compare' }),
+  cal: () => openSheet(`<div id="cal-b">${calHTML(ymOf(today()))}</div>`, { label: 'Training calendar' }),
+  calM: el => { const b = $('#cal-b'); if (b) b.innerHTML = calHTML(el.dataset.k); },
+  calDay: el => { closeSheet(); go({ v: 'workout', id: el.dataset.id }); },
   cmpAgo: el => { NAV.stack[NAV.stack.length - 1].d = addDays(today(), -+el.dataset.k); rerender(); },
   steps: el => openSteps(el && el.dataset.k),
   syncKey: () => openSyncKey(),
@@ -7517,7 +7558,7 @@ function admTick() { // every second while the page is open: the "updated" line,
 function viewAdmin() {
   if (!ADM_T) ADM_T = setInterval(admTick, 1000);
   if (Date.now() - ADM.at > 60000) setTimeout(admLoad);
-  return `<div class="stack admx">${backBtn('Me')}<div class="ax-hd"><div><h1>Admin</h1><span id="ax-up" class="ax-dim"></span></div><button class="ax-btn" data-a="admRefresh">Refresh</button></div><div id="ax-body">${admBody(ADM.d)}</div></div>`;
+  return `<div class="stack admx">${backBtn('Settings')}<div class="ax-hd"><div><h1>Admin</h1><span id="ax-up" class="ax-dim"></span></div><button class="ax-btn" data-a="admRefresh">Refresh</button></div><div id="ax-body">${admBody(ADM.d)}</div></div>`;
 }
 
 async function openInbox() {
@@ -7544,7 +7585,7 @@ async function openInbox() {
 function openDeleteAccount() {
   const sh = openSheet(`<div class="stack"><h2>Delete account</h2>
     <p class="m0 f15">This permanently deletes your account and everything in it: workouts, weights, steps, splits, measurements and photos. It can’t be undone.</p>
-    <p class="m0 cap">Want a copy first? Use Me → Your data → Export backup.</p>
+    <p class="m0 cap">Want a copy first? Use Settings → Your data → Export backup.</p>
     <div class="field"><label for="da-t">Type DELETE to confirm</label><input class="input" id="da-t" autocomplete="off" autocapitalize="characters"></div>
     <button class="btn block danger-fill" id="da-go" disabled>Delete my account</button><button class="btn ghost block" data-a="closeSheet">Cancel</button></div>`, { label: 'Delete account', mount: b => {
     const go = b.querySelector('#da-go');
@@ -7593,7 +7634,7 @@ function openInstallGuide(first) {
     const draw = () => {
       b.querySelectorAll('[data-os]').forEach(x => x.classList.toggle('on', x.dataset.os === os));
       b.querySelector('#a2-body').innerHTML = (os === 'android' && installEvt ? '<button class="btn block" id="a2-inst">Install now</button><div class="mt3 mb2 cap tc">or do it yourself:</div>' : '') + installSteps(os)
-        + `<div class="mt3 cap">${os === 'ios' ? 'Then open Job’s Done from its new icon. If you added it before, remove the old icon first to get the newest one.' : 'Then open Job’s Done from its new icon on your Home Screen.'}${first ? ' Sign in there with the same email and password.' : ''} You can find these steps again in Me.</div>`;
+        + `<div class="mt3 cap">${os === 'ios' ? 'Then open Job’s Done from its new icon. If you added it before, remove the old icon first to get the newest one.' : 'Then open Job’s Done from its new icon on your Home Screen.'}${first ? ' Sign in there with the same email and password.' : ''} You can find these steps again in Settings.</div>`;
       const ib = b.querySelector('#a2-inst'); if (ib) ib.onclick = async () => { installEvt.prompt(); try { const r = await installEvt.userChoice; if (r.outcome === 'accepted') { closeSheet(sh); toast('Installed. Open Job’s Done from your Home Screen.'); } } catch (e) {} installEvt = null; draw(); };
     };
     b.querySelectorAll('[data-os]').forEach(x => x.onclick = () => { os = x.dataset.os; draw(); });
