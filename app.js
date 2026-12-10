@@ -7260,9 +7260,9 @@ const ACT = {
   // Check for updates (Job, 11 Dec): compare the installed version with the live one; if behind, fetch it and reload
   // (the open workout is saved locally, so a reload loses nothing).
   updCheck: async el => { if (el.disabled) return; el.disabled = true;
-    try { const live = ((await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/jobdone-v\d+/) || [])[0], mine = (await caches.keys()).find(k => /^jobdone-v\d+$/.test(k));
+    try { const live = ((await fetch('sw.js', { cache: 'no-store' }).then(r => r.text())).match(/jobdone-v\d+/) || [])[0], mine = (await caches.keys()).find(k => /^jobdone-v\d+$/.test(k));
       if (!live) throw new Error('no version');
-      if (!mine || live === mine) toast(`You’re on the latest version (${live.slice(8)})`);
+      if (!mine || live === mine) toast(`You’re up to date: ${live.slice(8)}`);
       else { toast(`Updating to ${live.slice(8)}…`); if (SW_REG) await SW_REG.update().catch(() => {}); setTimeout(() => location.reload(), 1200); return; }
     } catch (e) { toast('Couldn’t check. Try again when you’re online.'); }
     el.disabled = false; },
