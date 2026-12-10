@@ -3425,6 +3425,7 @@ function meParts() {
     ${srow('Take the tour', '<button class="btn sm" data-a="tourGo">Start</button>', 'A quick walk through the app and a practice workout')}
     ${S.profile.owner && !DEMO ? srow('Try as a new user', '<button class="btn sm" data-a="testerGo">Start</button>', 'Only you see this. A fresh account from the first screen. Nothing is saved, and your account comes back when you leave.') : ''}
     ${srow('What’s new', '<button class="btn sm" data-a="newsSheet">Show</button>', 'What changed in the latest update')}
+    ${srow('Updates', '<button class="btn sm" data-a="updCheck">Check</button>', 'See if a newer version is out')}
   </div></section>
   <section><div class="sgh">About</div><div class="sgrp">
     ${slink('Send feedback or report a bug', 'feedback')}
@@ -7256,6 +7257,15 @@ const ACT = {
   foldEx: el => { const ei = +el.dataset.e, e = A.ex[ei], shut = !!document.querySelector('#ex-' + ei + '.folded'); e.fold = !shut; persist('jd/active'); renderWorkout(); },
   month: el => showMonth(el.dataset.k),
   monthShare: el => shareMonth(monthData(el.dataset.k)),
+  // Check for updates (Job, 11 Dec): compare the installed version with the live one; if behind, fetch it and reload
+  // (the open workout is saved locally, so a reload loses nothing).
+  updCheck: async el => { if (el.disabled) return; el.disabled = true;
+    try { const live = ((await (await fetch('sw.js', { cache: 'no-store' })).text()).match(/jobdone-v\d+/) || [])[0], mine = (await caches.keys()).find(k => /^jobdone-v\d+$/.test(k));
+      if (!live) throw new Error('no version');
+      if (!mine || live === mine) toast(`You’re on the latest version (${live.slice(8)})`);
+      else { toast(`Updating to ${live.slice(8)}…`); if (SW_REG) await SW_REG.update().catch(() => {}); setTimeout(() => location.reload(), 1200); return; }
+    } catch (e) { toast('Couldn’t check. Try again when you’re online.'); }
+    el.disabled = false; },
   allBadges: () => openBadges(),
   meas: () => openMeas(),
   a2hs: () => openInstallGuide(false),
