@@ -1678,8 +1678,7 @@ const frBtn = () => { if (!HOSTED) return ''; if (REQS === null) reqsLoad(); if 
 function meCard() {
   const lw = latestWeight(), p = S.profile;
   return `<div class="stack g2"><button class="idc-prev" data-a="idOpen" aria-label="Open your ID card"><img class="idc" alt="" src="${idSrc(idFront(idCard(), ID_CODE, U(), ID_PHOTO, 'Tap to open'))}"></button>
-    <div class="row between g3"><span class="cap">${plural(ix().ws.filter(w => !w.skipped).length, 'workout')} logged${lw && p.heightCm ? ' · BMI ' + (lw.w / (p.heightCm / 100) ** 2).toFixed(1) : ''}</span>${ID_PHOTO ? '' : '<label class="link">Add photo<input type="file" accept="image/*" id="id-photo" hidden></label>'}</div>
-    <button class="btn block primary" data-a="idCard">Edit card</button></div>`;
+    <div class="row between g3"><span class="cap">${lw && p.heightCm ? 'BMI ' + (lw.w / (p.heightCm / 100) ** 2).toFixed(1) : ''}</span><button class="link" data-a="idCard">Edit card</button></div></div>`;
 }
 // Card editor, grouped (Job, 5 Nov): About you, What's on the card (front / back / off, with each line's own input right under it), Sharing.
 const idSeg = (k, t) => srow(t, `<div class="seg id-seg">${[['f', 'Front'], ['b', 'Back'], ['', 'Off']].map(([v, l]) => `<button class="${idWhere(k) === v ? 'on' : ''}" data-a="idWhere" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`);
@@ -2821,7 +2820,7 @@ function calMonth(ym) { // weeks Mon-Sun covering the month
 function streakCard() {
   const { k, n } = streakInfo(), days = calDays(), ym = ymOf(today()), t = today();
   const dots = calMonth(ym).map(wk => wk.map(d => `<i class="${d.slice(0, 7) !== ym ? 'x' : days[d] ? 'on' : d === t ? 'now' : d > t ? 'fut' : ''}"></i>`).join('')).join('');
-  return `<button class="card st-card" data-a="cal" aria-label="Streak ${k} weeks. Open your training calendar"><div class="row between"><span class="eyebrow">Streak</span><span class="cap">This month ${I.right}</span></div>
+  return `<button class="card st-card" data-a="cal" aria-label="Streak ${k} weeks. Open your training calendar"><div class="row between"><span class="eyebrow">Streak</span><span class="cap">Calendar ${I.right}</span></div>
   <div class="st-row"><div class="st-n"><b class="num">${k}</b><span>${k === 1 ? 'week' : 'weeks'} in a row</span></div><div class="cal-mini">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<em>${d}</em>`).join('')}${dots}</div></div>
   ${n ? '' : '<div class="cap">Log a workout and it shows up here.</div>'}</button>`;
 }
@@ -2906,7 +2905,7 @@ function viewProgress() {
   const segs = [['body', 'Body'], ['strength', 'Strength'], ['volume', 'Volume'], ['insights', 'Insights'], ['history', 'History']];
   const inner = ({ body: progBody, strength: progStrength, volume: progVolume, insights: progInsights, history: progHistory })[NAV.prog]();
   const p = S.profile, lw = latestWeight();
-  return `<div class="stack"><div class="top"><div><div class="eyebrow">Profile</div><h1>${esc(myName() || 'You')}</h1></div></div>
+  return `<div class="stack"><div class="top"><h1>${esc(myName() || 'You')}</h1></div>
   ${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
   ${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
   ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}
@@ -3123,16 +3122,6 @@ function progInsights() {
 }
 function progHistory() {
   const ws = ix().ws.slice().reverse();
-  const start = ws.length ? ws[ws.length - 1].date : today();
-  const m0 = mondayOf(start), end = today();
-  const vols = {}; Object.values(S.workouts).forEach(w => { vols[w.date] = w.skipped ? (vols[w.date] || -1) : (Math.max(0, vols[w.date] || 0) + wVol(w)); });
-  const vmax = Math.max(1, ...Object.values(vols));
-  let cells = '';
-  for (let d = m0; d <= addDays(mondayOf(end), 6); d = addDays(d, 1)) {
-    const v = vols[d]; let cls = d > end ? 'out' : '';
-    if (v === -1) cls = 'sk'; else if (v > 0) cls = 'l' + Math.min(4, 1 + Math.floor(v / vmax * 3.999));
-    cells += `<i class="${cls}" title="${esc(fmtDate(d, { wd: true }))}"></i>`;
-  }
   let lastM = '', list = '';
   for (const w of ws) {
     const m = w.date.slice(0, 7);
@@ -3141,12 +3130,9 @@ function progHistory() {
     list += `<button class="li" data-a="openWk" data-id="${w.id}"><span class="tag" style="width:6px;height:32px;border-radius:3px;background:${sp ? sp.color : 'var(--muted)'};flex:none"></span><div class="grow"><div class="t">${esc(w.splitName || 'Workout')}${w.skipped ? ' <span class="c-neg pill">Skipped</span>' : ''}</div><div class="s">${esc(fmtDate(w.date, { wd: true }))}${w.skipped || w.checkin ? '' : ' · ' + w.ex.length + ' exercises · ' + wSets(w) + ' sets'}${w.end && w.start && !w.checkin ? ' · ' + fmtDur(w.end - w.start) : ''}</div></div><span class="num sec">${w.skipped || w.checkin ? '' : dvol(wVol(w))}</span>${I.right}</button>`;
   }
   if (lastM) list += '</div></div>';
-  const trained = ws.filter(w => !w.skipped).length;
   const rm = reportMonths();
   return `${badgesCard()}
   <div class="card"><div class="card-h"><span class="eyebrow">Monthly reports</span><span class="cap">tap to open and share</span></div><div class="list">${rm.slice(0, 6).map(m => `<button class="li" data-a="month" data-k="${m}"><div class="grow"><div class="t">${esc(monthName(m))}</div><div class="s">${plural(ix().ws.filter(w => !w.skipped && ymOf(w.date) === m).length, 'workout')}</div></div>${I.right}</button>`).join('')}</div></div>
-  <div class="card"><div class="card-h"><span class="eyebrow">Training days</span><span class="cap">${plural(trained, 'workout')} since ${fmtDate(start)}</span></div><div class="heat" aria-label="Calendar of training days">${cells}</div>
-  <div class="mt2 legend"><span><i style="background:var(--accent);height:8px;width:8px;border-radius:2px"></i>Heavier day</span><span><i style="background:color-mix(in srgb, var(--accent) 28%, transparent);height:8px;width:8px;border-radius:2px"></i>Lighter day</span><span><i style="box-shadow:inset 0 0 0 1.5px var(--neg);height:8px;width:8px;border-radius:2px"></i>Skipped</span></div></div>
   ${list || '<div class="card"><div class="empty">No workouts yet. Each one you finish lands here.</div><button class="mt3 btn primary block" data-a="start">Start a workout</button></div>'}`;
 }
 
@@ -5530,7 +5516,8 @@ const MEAS = [['waist', 'Waist'], ['chest', 'Chest'], ['arms', 'Arms'], ['thighs
 function measCard() {
   const m = S.meas || {}, ds = Object.keys(m).sort(), f = ds[0] && m[ds[0]], l = ds.length && m[ds[ds.length - 1]];
   const rows = MEAS.filter(([k]) => l && l[k]).map(([k, n]) => { const first = ds.map(d => m[d][k]).find(Boolean); const dd = l[k] - first; return `<tr><td>${n}</td><td class="r num">${trim(l[k])} cm</td><td class="r num ${dd < 0 ? 'c-pos' : 'sec'}">${ds.length > 1 && Math.abs(dd) > 0.05 ? (dd > 0 ? '+' : '−') + trim(Math.abs(Math.round(dd * 10) / 10)) : ''}</td></tr>`; }).join('');
-  return `<div class="card"><div class="card-h"><span class="eyebrow">Measurements</span><span class="cap">optional</span></div>
+  if (!rows) return `<div class="sgrp"><button class="xr" data-a="meas"><span class="grow">Measurements</span>${I.right}</button><button class="xr" data-a="photos"><span class="grow">Progress photos</span>${I.right}</button></div>`; // empty: quiet rows, not a card that nags (deslop, 10 Dec)
+  return `<div class="card"><div class="card-h"><span class="eyebrow">Measurements</span></div>
     ${rows ? `<table class="tbl"><tr><th>Area</th><th class="r">Latest</th><th class="r">Since ${esc(fmtDate(ds[0]))}</th></tr>${rows}</table>` : `<div class="empty">No measurements yet.</div>`}
     <div class="mt3 row g4"><button class="link" data-a="meas">Add measurements</button><button class="link" data-a="photos">Progress photos</button></div></div>`;
 }
