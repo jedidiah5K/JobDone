@@ -2914,7 +2914,7 @@ function viewProgress() {
   const p = S.profile, lw = latestWeight();
   return `<div class="stack me-pg">${isGuest() ? `<button class="card gs-card" data-a="guestSave"><span class="grow"><b>Your log is only on this phone</b><span class="cap">Make a free account to back it up and add friends</span></span>${I.right}</button>` : ''}
   <div class="stack g2">${(HOSTED && !isGuest()) || DEMO ? meCard() : `<div class="card"><div class="kpis"><div class="kpi"><b>${p.heightCm ? p.heightCm + ' cm' : '—'}</b><span>height</span></div><div class="kpi"><b>${lw ? bw(lw.w) + ' ' + U() : '—'}</b><span>current</span></div><div class="kpi"><b>${plural(ix().ws.filter(w => !w.skipped).length, 'workout')}</b><span>logged</span></div></div></div>`}
-  ${GAME_ON ? `<div class="sgrp">${gameRow()}</div>` : ''}</div>
+  ${GAME_ON ? `<div class="sgrp card">${gameRow()}</div>` : ''}</div>
   ${streakCard()}
   <div class="row between pg-h"><h2>Progress</h2><button class="btn sm" data-a="compare">Compare</button></div>
   <div class="seg" role="tablist">${segs.map(([k, l]) => `<button role="tab" class="${NAV.prog === k ? 'on' : ''}" aria-selected="${NAV.prog === k}" data-a="prog" data-k="${k}">${l}</button>`).join('')}</div>${inner}</div>`;
