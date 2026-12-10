@@ -2811,7 +2811,6 @@ function streakText() {
   return k ? `${k}-week streak` : 'Train this week to start a streak';
 }
 // ---------- Streak card and training calendar (Job, 10 Dec, from a running app's You page) ----------
-const FLAME = '<svg viewBox="0 0 48 56" aria-hidden="true"><path d="M24 2c2 9 12 14 12 26 0 3-.6 5.6-1.8 7.8 3.2-2 5-5.8 5-9.8 6 5 8.8 11 8.8 16C48 52 37 56 24 56S0 52 0 42c0-9 6-14 10-22 1 5 3 8 6 9-1-11 4-20 8-27z"/></svg>';
 const DB_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg>';
 function calDays() { const m = {}; for (const w of ix().ws) if (!w.skipped && !m[w.date]) m[w.date] = w.id; return m; } // shortcut: first workout of the day opens; fine until people log two a day often
 function calMonth(ym) { // weeks Mon-Sun covering the month
@@ -2823,7 +2822,7 @@ function streakCard() {
   const { k, n } = streakInfo(), days = calDays(), ym = ymOf(today()), t = today();
   const dots = calMonth(ym).map(wk => wk.map(d => `<i class="${d.slice(0, 7) !== ym ? 'x' : days[d] ? 'on' : d === t ? 'now' : d > t ? 'fut' : ''}"></i>`).join('')).join('');
   return `<button class="card st-card" data-a="cal" aria-label="Streak ${k} weeks. Open your training calendar"><div class="row between"><span class="eyebrow">Streak</span><span class="cap">This month ${I.right}</span></div>
-  <div class="st-row"><div class="st-fl"><span class="st-ic">${FLAME}<b class="num">${k}</b></span><span class="st-u">${k === 1 ? 'Week' : 'Weeks'}</span></div><div class="cal-mini">${dots}</div></div>
+  <div class="st-row"><div class="st-n"><b class="num">${k}</b><span>${k === 1 ? 'week' : 'weeks'} in a row</span></div><div class="cal-mini">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<em>${d}</em>`).join('')}${dots}</div></div>
   ${n ? '' : '<div class="cap">Log a workout and it shows up here.</div>'}</button>`;
 }
 function calHTML(ym) {
