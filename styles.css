@@ -2406,8 +2406,6 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 .wk-note svg { width: 15px; height: 15px; flex: none; }
 .wk-note.on { color: var(--text); font-weight: 600; }
 .far-btn svg { width: 20px; height: 20px; }
-.ago-card .li { align-items: center; }
-.ago-card .eyebrow { margin-bottom: 2px; }
 .far-view { display: none; position: fixed; inset: 0; z-index: 60; border: 0; margin: 0; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); width: 100%; background: var(--bg); color: var(--text); font: inherit; text-align: center; align-items: center; justify-content: center; }
 #wk.far .far-view { display: flex; }
 @media (orientation: landscape) and (max-height: 520px) { #wk:not([hidden]) .far-view { display: flex; } }
@@ -2657,3 +2655,5 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .cw.on { background: var(--fl); color: #fff; box-shadow: none; }
 .cw.on svg { width: 16px; height: 16px; }
 .cw.join::before { content: ''; position: absolute; left: 50%; bottom: 100%; width: 6px; margin-left: -3px; height: 18px; background: var(--fl); }
+/* Steps goal hit in Agent: its --pos is grey, so use the theme red (deslop, 10 Dec) */
+:root[data-theme="mono"] .ring-done { stroke: var(--red); }

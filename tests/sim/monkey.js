@@ -39,6 +39,10 @@
     async run(n = 300, seed = 1) {
       rnd = seed; const t0 = Date.now();
       window.alert = window.confirm = () => true; window.prompt = () => 'x';
+      // never save or share files on the tester's computer (Job, 10 Dec: it kept opening Save dialogs)
+      const ac = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download || /^blob:|^data:/.test(this.href)) { log.push('[download blocked]'); return; } return ac.call(this); };
+      try { navigator.share = undefined; navigator.canShare = () => false; } catch (e) {}
+      window.showSaveFilePicker = undefined;
       for (let i = 0; i < n && Date.now() - t0 < 38000; i++) await step();
       return { taps: log.length, errs: errs.slice() };
     },

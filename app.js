@@ -2753,7 +2753,7 @@ function viewToday() {
     <div class="wk-card wk-in"><div class="card-h"><span class="eyebrow">This week</span><span class="cap wk-sum"><b class="c-text num">${done} of ${p.weeklyTarget}</b> · ${esc(streakText())}</span></div>
     <div class="week">${strip}</div>${restWeekLine(ws, done) + restDayLine(T, Object.values(S.workouts).some(w => w.date === T && !w.skipped))}</div>
     ${(() => { const rot = S.rotation.map(splitById).filter(Boolean), ri = nx ? rot.indexOf(nx) : -1; // review 2: lifts in one line, a rotation strip, "Start workout"
-      return `<div class="card-h"><span class="eyebrow nx-lbl">${nextLbl()} ${infoBtn('rotation')}</span>${ri >= 0 && rot.length > 1 ? `<span class="cap num">${ri + 1} of ${rot.length}</span>` : ''}</div>
+      return `<div class="card-h"><span class="eyebrow nx-lbl">${nextLbl()} ${infoBtn('rotation')}</span></div>
     ${nx ? `<div class="hero nx-name"><i class="sdot" style="background:${nx.color}"></i>${esc(nx.name)}</div><div class="mt1 cap">${plural(nx.ex.length, 'exercise')} · ${lastNx ? 'last done ' + relDay(lastNx.date) : ix().ws.length ? 'not done yet' : 'your plan is ready'}</div>
       ${rot.length > 1 ? `<button class="nx-strip" data-a="tab" data-k="splits" aria-label="Rotation: ${esc(rot.map(s => s.name).join(', '))}. Open splits">${rot.map((s, i) => `<span class="ell${i < ri ? ' done' : i === ri ? ' cur' : ''}"><b></b>${esc(s.name)}</span>`).join('')}</button>` : ''}
       ${A && A.splitId === nx.id ? `<button class="mt4 btn primary block" data-a="resume">Resume workout</button>` : `<button class="mt4 btn primary block" data-a="startSplit" data-id="${nx.id}" ${A ? 'disabled' : ''}>${ix().ws.length ? 'Start workout' : 'Start your first workout'}</button>`}`
@@ -2764,22 +2764,23 @@ function viewToday() {
   <div class="card grp bw2"><button class="tl grp-a" data-a="weigh" data-k="${t}" aria-label="Body weight${lw ? ' ' + bw(lw.w) + ' ' + U() : ''}. ${past ? 'Tap to add' : loggedToday ? 'Logged today' : 'Tap to weigh in'}">
     <div class="card-h"><span class="eyebrow">Body weight</span><span class="cap">${loggedToday ? (past ? 'that day' : 'today') : lw ? (past ? esc(fmtDate(lw.d)) : relDay(lw.d)) : 'tap to add'}</span></div>
     <div class="big">${lw ? bw(lw.w) : '—'}<span class="unit">${U()}</span></div>
-    <div class="cap num ell">${[a7 ? 'Avg ' + bw(a7) : '', since == null ? '' : bw(since, true) + ' since ' + (fw ? esc(fmtDate(fw.d).replace(/^\d+\s/, '')) : 'start')].filter(Boolean).join(' · ') || 'Weigh in to see your trend'}</div>
+    <div class="cap num ell">${[a7 && (!lw || bw(a7) !== bw(lw.w)) ? 'Avg ' + bw(a7) : '', since == null ? '' : bw(since, true) + ' since ' + (fw ? esc(fmtDate(fw.d).replace(/^\d+\s/, '')) : 'start')].filter(Boolean).join(' · ') || 'Weigh in to see your trend'}</div>
     ${(() => { const v = recent.slice(-30).map(e => e.w); if (v.length < 2) return ''; const mx = Math.max(...v), mn = Math.min(...v); // tiny trend line, no axes (review 2)
       return `<svg class="bw-spark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><path d="${v.map((y, i) => (i ? 'L' : 'M') + (i / (v.length - 1) * 200).toFixed(1) + ' ' + (4 + (1 - (y - mn) / ((mx - mn) || 1)) * 26).toFixed(1)).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`; })()}
   </button><button class="tl grp-b" data-a="steps" data-k="${t}" aria-label="Steps ${n0(steps)} of ${n0(goal)}. Tap to ${steps ? 'edit' : 'add'}">
     <span class="eyebrow">Steps</span>
-    <div class="ring sm"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="var(--raised)" stroke-width="9"/>${frac > 0 ? `<circle cx="42" cy="42" r="36" fill="none" stroke="${frac >= 1 ? 'var(--pos)' : 'var(--text)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 36 * frac).toFixed(1)} 999"/>` : ''}</svg><div class="c">${Math.round(frac * 100)}%</div></div>
+    <div class="ring sm"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="36" fill="none" stroke="var(--raised)" stroke-width="9"/>${frac > 0 ? `<circle class="${frac >= 1 ? 'ring-done' : ''}" cx="42" cy="42" r="36" fill="none" stroke="${frac >= 1 ? 'var(--pos)' : 'var(--text)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(2 * Math.PI * 36 * frac).toFixed(1)} 999"/>` : ''}</svg><div class="c">${Math.round(frac * 100)}%</div></div>
     <b class="num st-n">${n0(steps)}</b><span class="cap">of ${n0(goal)}</span>
   </button>
   </div>
   ${past ? '' : (() => { const lsHTML = (() => { const tw = Object.values(S.workouts).filter(w => w.date === T && !w.skipped && !w.checkin).sort(sortW).pop(), lw2 = tw || Object.values(S.workouts).filter(w => !w.skipped && !w.checkin && w.date < T).sort(sortW).pop(); if (!lw2) return '';
     // Last session as one row (review 2): tap for the recap. Editing it lives on that day (tap its mark in the week).
     const sp = wSplit(lw2), sets = lw2.ex.reduce((a, e) => a + e.sets.filter(x => x.done !== false && x.t !== 'warm').length, 0);
-    return `<div class="last-row lr-in"><button class="lr-main" data-a="recap" data-id="${lw2.id}"><i class="lr-dot" style="background:${sp ? sp.color : 'var(--pos)'}"></i><div class="grow"><div class="cap">${tw ? 'Today’s session' : 'Last session · ' + relDay(lw2.date)}</div><div class="lr-n ell">${esc(lw2.splitName)}</div><div class="cap num ell">${[plural(lw2.ex.length, 'lift'), n0(wVol(lw2)) + ' ' + U(), lw2.end && lw2.start && lw2.end - lw2.start >= 6e4 ? fmtDur(lw2.end - lw2.start) : plural(sets, 'set')].join(' · ')}</div></div><span class="lr-go">Recap</span>${I.right}</button><button class="icon-btn lr-more" data-a="lastMenu" data-id="${lw2.id}" aria-label="More for this workout">${I.more || '⋯'}</button></div>`; })();
-    if (!lsHTML && !prs.length) return '';
-    return `<div class="card recent-card"><div class="card-h"><span class="eyebrow">Recently</span>${prs.length ? '<button class="mh32 cap" data-a="prog" data-k="strength">All PRs</button>' : ''}</div>${lsHTML}${prs.slice(0, 2).map(prRow).join('')}</div>`; })()}
-  ${past ? '' : newYearCards() + agoCard() + goalsCard() + reportCard()}
+    return `<div class="last-row lr-in"><button class="lr-main" data-a="recap" data-id="${lw2.id}" aria-label="Open the recap"><div class="grow"><div class="cap">${tw ? 'Today’s session' : 'Last session · ' + relDay(lw2.date)}</div><div class="lr-n ell">${esc(lw2.splitName)}</div><div class="cap num ell">${[plural(lw2.ex.length, 'lift'), n0(wVol(lw2)) + ' ' + U(), lw2.end && lw2.start && lw2.end - lw2.start >= 6e4 ? fmtDur(lw2.end - lw2.start) : plural(sets, 'set')].join(' · ')}</div></div>${I.right}</button><button class="icon-btn lr-more" data-a="lastMenu" data-id="${lw2.id}" aria-label="More for this workout">${I.more || '⋯'}</button></div>`; })();
+    const rpt = reportRow(), ago = agoRows();
+    if (!lsHTML && !prs.length && !rpt && !ago) return '';
+    return `<div class="card recent-card"><div class="card-h"><span class="eyebrow">Recently</span>${prs.length ? '<button class="mh32 cap" data-a="prog" data-k="strength">All PRs</button>' : ''}</div>${lsHTML}${rpt}${prs.slice(0, 2).map(prRow).join('')}${ago}</div>`; })()}
+  ${past ? '' : newYearCards() + goalsCard()}
   ${past && prs.length ? `<div class="card"><div class="card-h"><span class="eyebrow">PRs that day</span><button class="mh32 cap" data-a="prog" data-k="strength">All PRs</button></div>${prs.map(prRow).join('')}</div>` : ''}
 </div>`;
 }
@@ -3563,16 +3564,23 @@ function viewRewards() {
 </div>`;
 }
 // Story-sized pictures (1080 × 1920) in the theme's colours.
-function gameCanvas(title, kicker, rows, foot) {
-  const L = ID_LOOK[theme()] || ID_LOOK.mono, W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
-  const g = c.getContext('2d'), F = (s, w = 800) => `${w} ${s}px ${L.font}`;
-  g.fillStyle = L.bg; g.fillRect(0, 0, W, H);
-  g.fillStyle = L.acc; g.fillRect(0, 0, W, 18); g.globalAlpha = .1; g.fillRect(0, H - 260, W, 260); g.globalAlpha = 1;
-  g.fillStyle = L.acc; g.font = F(34); g.fillText(kicker.toUpperCase(), 90, 220);
-  g.fillStyle = L.ink; g.font = F(110); let y = 360; for (const ln of wrapCanvas(g, title, W - 180)) { g.fillText(ln, 90, y); y += 120; }
-  y += 40;
-  for (const [k, v] of rows) { g.fillStyle = L.dim; g.font = F(34, 600); g.fillText(k, 90, y); g.fillStyle = L.ink; g.font = F(64); y += 76; for (const ln of wrapCanvas(g, String(v), W - 180)) { g.fillText(ln, 90, y); y += 72; } y += 40; if (y > H - 320) break; }
-  g.fillStyle = L.acc; g.font = F(40); g.fillText('JOB’S DONE', 90, H - 130); g.fillStyle = L.dim; g.font = F(30, 600); g.fillText(foot || 'jobdone-peach.vercel.app', 90, H - 80);
+async function gameCanvas(title, kicker, rows) {
+  const W = 1080, H = 1920, { c, g, k, F, RR, sp, mark, S0 } = await shareStage(W, H, title), { fam, ink, dim, acc, card, line } = S0;
+  const fitF = (t, wt, px, max, min = 28) => { for (; px > min; px -= 4) { g.font = F(wt, px, fam); if (g.measureText(t).width <= max) break; } return px; };
+  mark(72, 128, ink, .9);
+  g.font = F(900, 150, fam); const lines = wrapCanvas(g, String(title), W - 144).slice(0, 3), lh = lines.length > 2 ? 124 : 160;
+  const tw = (W - 144 - 24) / 2, th = 250, nr = Math.ceil(Math.min(4, rows.length) / 2), block = 60 + lines.length * lh + 56 + nr * th + (nr - 1) * 24;
+  let y = Math.max(240, 200 + (H - 160 - 200 - block) / 2); // centre the block between the logo and the footer
+  g.fillStyle = acc; g.font = F(800, 30, fam); g.fillText(sp(String(kicker).toUpperCase(), 6), 72, y + 30); g.letterSpacing = '0px'; y += 60 + lh - 30;
+  g.fillStyle = ink; for (const ln of lines) { fitF(ln, 900, lines.length > 2 ? 112 : 150, W - 144, 60); g.fillText(ln, 64, y); y += lh; }
+  // stats as 2 × 2 tiles, the same tiles as the monthly report
+  const top = y - lh + 86;
+  rows.slice(0, 4).forEach(([lab, val], i) => { const x = 72 + (i % 2) * (tw + 24), ty = top + Math.floor(i / 2) * (th + 24), v = String(val);
+    g.fillStyle = card; RR(x, ty, tw, th, 28); g.fill(); g.strokeStyle = line; g.lineWidth = 2; g.stroke();
+    if (S0.tape) { g.fillStyle = 'rgba(244,183,40,.55)'; g.fillRect(x + tw / 2 - 44, ty - 14, 88, 30); }
+    g.fillStyle = i === 0 ? acc : ink; fitF(v, 800, 72, tw - 56); g.fillText(v, x + 28, ty + 130);
+    g.fillStyle = dim; fitF(lab, 600, 28, tw - 56, 20); g.fillText(lab, x + 28, ty + 190); });
+  g.fillStyle = dim; g.font = F(600, 26, fam); g.textAlign = 'center'; g.fillText(sp(S0.foot, k === 'mono' ? 2 : 0), W / 2, H - 64); g.textAlign = 'left'; g.letterSpacing = '0px';
   return c;
 }
 function wrapCanvas(g, s, max) { const out = []; let ln = ''; for (const w of String(s).split(' ')) { const t = ln ? ln + ' ' + w : w; if (g.measureText(t).width > max && ln) { out.push(ln); ln = w; } else ln = t; } if (ln) out.push(ln); return out; }
@@ -3646,16 +3654,16 @@ function openBeforeAfter() {
   if (daysBetween(f0, today()) < 45) return toast('Come back after your second month.');
   const st = l => ({ n: l.length, vol: l.reduce((a, w) => a + wVol(w), 0), best: l.reduce((a, w) => Math.max(a, ...w.ex.map(e => maxE1(e.sets))), 0) });
   const a = st(m1), b = st(l30), g = game();
-  previewShare(gameCanvas('Then and now', `${fmtDate(f0, { y: true })} → today`, [['Workouts in a month', `${a.n} → ${b.n}`], ['Lifted in a month', `${n0(a.vol)} → ${n0(b.vol)} ${U()}`], ['Best estimated max', `${n0(a.best)} → ${n0(b.best)} ${U()}`], ['Card', `Bronze → ${g.tier.n}`]]), 'jobdone-then-now.png', 'Before and after');
+  gameCanvas('Then and now', `${fmtDate(f0, { y: true })} → today`, [['Workouts in a month', `${a.n} → ${b.n}`], ['Lifted in a month', `${n0(a.vol)} → ${n0(b.vol)} ${U()}`], ['Best estimated max', `${n0(a.best)} → ${n0(b.best)} ${U()}`], ['Card', `Bronze → ${g.tier.n}`]]).then(cv => previewShare(cv, 'jobdone-then-now.png', 'Before and after'));
 }
 function openPoster(k) {
   const n = +k.slice(1), w = k[0] === 'w', g = game();
   const tot = w ? `${n} workouts` : `${n0(n)} ${U()} lifted`;
-  previewShare(gameCanvas(tot, 'Milestone', [['Card', g.tier.n], ['Workouts so far', g.ws.length], ['Week streak', g.streak], w ? ['Total lifted', `${n0(g.ws.reduce((a, x) => a + wVol(x), 0))} ${U()}`] : ['That’s like', heavyLine(n)]]), `jobdone-${k}.png`, 'Milestone poster');
+  gameCanvas(tot, 'Milestone', [['Card', g.tier.n], ['Workouts so far', g.ws.length], ['Week streak', g.streak], w ? ['Total lifted', `${n0(g.ws.reduce((a, x) => a + wVol(x), 0))} ${U()}`] : ['That’s like', heavyLine(n)]]).then(cv => previewShare(cv, `jobdone-${k}.png`, 'Milestone poster'));
 }
 function openLiftCard(i) {
   const d = game().deck[+i]; if (!d) return;
-  previewShare(gameCanvas(d.n, `${d.r} lift card`, [['Best set', d.top ? setStr(d.top) : '—'], ['Best estimated max', `${n0(d.e1)} ${U()}`], ['Progress', d.gain > 0 ? `+${Math.round(d.gain * 100)}% since the first session` : 'Just getting started'], ['Sessions', d.s]]), 'jobdone-lift-card.png', 'Lift card');
+  gameCanvas(d.n, `${d.r} lift card`, [['Best set', d.top ? setStr(d.top) : '—'], ['Best estimated max', `${n0(d.e1)} ${U()}`], ['Progress', d.gain > 0 ? `+${Math.round(d.gain * 100)}% since the first session` : 'Just getting started'], ['Sessions', d.s]]).then(cv => previewShare(cv, 'jobdone-lift-card.png', 'Lift card'));
 }
 
 // ---------- Game layer batch 2 (Job, 13 Nov): friends. Rides on the stat friends already get (jobdone_stat), so no new tables.
@@ -4285,11 +4293,11 @@ function agoDate(t, months) {
   const [y, m, d] = t.split('-').map(Number), dt = new Date(Date.UTC(y, m - 1 - months, 1)), last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
   return d > last ? null : `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; // 31st with no 31st: skip
 }
-function agoCard() {
+function agoRows() { // plain rows inside Recently (deslop, 10 Dec)
   const T = today(), rows = [[12, 'A year ago today'], [1, 'A month ago today']].map(([n, l]) => { const d = agoDate(T, n), w = d && Object.values(S.workouts).filter(x => x.date === d && !x.skipped).sort(sortW).pop(); return w ? [l, w] : null; }).filter(Boolean);
   if (!rows.length) return '';
-  return `<div class="card ago-card"><div class="list">${rows.map(([l, w]) => { const sp = wSplit(w), sets = w.ex.reduce((a, e) => a + e.sets.filter(x => x.t !== 'warm').length, 0);
-    return `<button class="li" data-a="recap" data-id="${w.id}"><i class="lr-dot" style="background:${sp ? sp.color : 'var(--pos)'}"></i><div class="grow"><div class="eyebrow">${l}</div><div class="t ell">${esc(w.splitName || (sp && sp.name) || 'Workout')}</div><div class="s num">${plural(sets, 'set')} · ${dvol(wVol(w))} ${U()}</div></div>${I.right}</button>`; }).join('')}</div></div>`;
+  return rows.map(([l, w]) => { const sp = wSplit(w), sets = w.ex.reduce((a, e) => a + e.sets.filter(x => x.t !== 'warm').length, 0);
+    return `<button class="li" data-a="recap" data-id="${w.id}"><div class="grow"><div class="t ell">${esc(w.splitName || (sp && sp.name) || 'Workout')}</div><div class="s num ell">${l} · ${plural(sets, 'set')} · ${dvol(wVol(w))} ${U()}</div></div>${I.right}</button>`; }).join('');
 }
 // Across-the-room view (v189, Job 14 Nov): one giant number you can read from the bench. Shows by itself when the
 // phone is turned sideways, or with the Big view button. Rest time, else whose turn it is, else your next set.
@@ -5374,8 +5382,9 @@ function showMonth(ym) {
   el.querySelector('#rc-share').onclick = () => shareMonth(d);
 }
 // Monthly report picture (Job, 5 Nov): same art and branding as the workout share cards, one per theme. Post size, 1080 × 1350.
-async function drawMonth(d) {
-  const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), k = theme();
+// Theme backdrop shared by the monthly report and the posters (Job, 10 Dec: posters were plain)
+async function shareStage(W, H, mon) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), k = theme();
   const SANS = '-apple-system, "SF Pro Display", system-ui, sans-serif', MONO = 'ui-monospace, "SF Mono", Menlo, monospace';
   const F = (wt, px, fam = SANS) => `${wt} ${px}px ${fam}`;
   try { await document.fonts.ready; } catch (e) {}
@@ -5389,10 +5398,6 @@ async function drawMonth(d) {
   const fit = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
   const icon = HOSTED ? await img('icons/apple-touch-icon.png?v=7') : null;
   const mark = (x, y, col, s = 1) => { let x0 = x; if (icon) { g.save(); RR(x, y - 44 * s, 56 * s, 56 * s, 14 * s); g.clip(); g.drawImage(icon, x, y - 44 * s, 56 * s, 56 * s); g.restore(); x0 = x + 72 * s; } g.letterSpacing = '0px'; g.fillStyle = col; g.font = F(800, 34 * s); g.fillText('Job’s Done', x0, y); };
-  const mon = monthName(d.ym), wd = d.w0 && d.w1 && d.w0 !== d.w1 ? bw(d.w1.w - d.w0.w, true) : '—';
-  const stats = [[String(d.ws.length), d.ws.length === 1 ? 'workout' : 'workouts'], [dvol(d.vol), U() + ' lifted'], [String(d.top.length), d.top.length === 1 ? 'PR' : 'PRs'], [String(d.days), 'days trained']];
-  const dv = d.pvol ? Math.round((d.vol - d.pvol) / d.pvol * 100) : null;
-  const vsLine = dv == null ? '' : `${Math.abs(dv)}% ${dv >= 0 ? 'more' : 'less'} volume than ${monthName(addMonths(d.ym, -1)).split(' ')[0]}`;
   // per-theme look: background, words, colours
   let S0;
   if (k === 'mono') {
@@ -5420,6 +5425,15 @@ async function drawMonth(d) {
     g.strokeStyle = '#6C3FD6'; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(W - 40, -20); g.bezierCurveTo(W - 22, 400, W - 58, 800, W - 40, H + 20); g.stroke();
     S0 = { fam: SANS, ink: '#2A2230', dim: '#776B62', acc: '#6C3FD6', card: '#FBF9F6', line: 'rgba(42,34,48,.12)', tag: 'ROUTE BOOK', right: 'MONTHLY SENDS', head: mon, lifts: 'PROJECTS SENT', mus: 'HOLDS USED', foot: `Job’s Done! ${INVITE.climb} at ${APP_URL}`, tape: true };
   }
+  return { c, g, k, F, RR, sp, fit, mark, S0, SANS, MONO };
+}
+async function drawMonth(d) {
+  const W = 1080, H = 1350;
+  const mon = monthName(d.ym), wd = d.w0 && d.w1 && d.w0 !== d.w1 ? bw(d.w1.w - d.w0.w, true) : '—';
+  const stats = [[String(d.ws.length), d.ws.length === 1 ? 'workout' : 'workouts'], [dvol(d.vol), U() + ' lifted'], [String(d.top.length), d.top.length === 1 ? 'PR' : 'PRs'], [String(d.days), 'days trained']];
+  const dv = d.pvol ? Math.round((d.vol - d.pvol) / d.pvol * 100) : null;
+  const vsLine = dv == null ? '' : `${Math.abs(dv)}% ${dv >= 0 ? 'more' : 'less'} volume than ${monthName(addMonths(d.ym, -1)).split(' ')[0]}`;
+  const { c, g, k, F, RR, sp, fit, mark, S0 } = await shareStage(W, H, mon);
   const { fam, ink, dim, acc, card, line } = S0;
   // header: logo, the theme's label, the month
   mark(72, 112, ink, .9); g.textAlign = 'right'; g.fillStyle = dim; g.font = F(700, 24, fam); g.fillText(sp(S0.right, 4), W - 72, 104); g.textAlign = 'left';
@@ -5458,10 +5472,10 @@ async function shareMonth(d) {
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Job’s Done ' + monthName(d.ym), text: inviteText() }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function reportCard() {
+function reportRow() {
   const t = today(), last = addMonths(ymOf(t), -1);
   if (+t.slice(8) > 10 || !reportMonths().includes(last) || (UI.seenReport && UI.seenReport >= last)) return '';
-  return `<button class="card tl full rc-ready" data-a="month" data-k="${last}"><div class="row between"><div><div class="eyebrow">Monthly report</div><div class="mt1 f17 fw6">Your ${esc(monthName(last).split(' ')[0])} report is ready</div></div>${I.right}</div></button>`;
+  return `<button class="li" data-a="month" data-k="${last}"><div class="grow"><div class="t">${esc(monthName(last).split(' ')[0])} report</div><div class="s">Your month in one picture, ready to share</div></div>${I.right}</button>`;
 }
 
 // ---------- Badges ----------
