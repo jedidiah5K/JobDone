@@ -4323,7 +4323,7 @@ function renderWorkout() {
   </div>
   <div class="wk-body">${A.ex.map(exCardHTML).join('')}
     <button class="btn block" data-a="wkAddEx">Add exercise</button>
-    <button class="btn block hold ${allIn ? 'primary' : ''}" data-a="finish">Hold to finish</button>
+    <button class="btn block hold ${allIn ? 'primary' : ''}" data-a="finish">Finish workout</button>
     <button class="self-c c-neg link" data-a="wkDiscard">Discard workout</button>
     ${GAME_ON && A.turns ? '<div class="pt-dock-space"></div>' : ''}
   </div>
