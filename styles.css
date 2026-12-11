@@ -2241,7 +2241,7 @@ body:has(#wk:not([hidden]) .restbar) .cele { bottom: calc(env(safe-area-inset-bo
 .wi-trend svg { width: 140px; height: 26px; }
 .wi-trend .cap { color: var(--text2); }
 .wi-del { display: block; margin: 0 auto; padding: 8px; font-size: calc(15px * var(--ts, 1)); color: var(--danger) !important; background: none; border: 0; }
-.me-ic { flex: none; width: 32px; height: 32px; border-radius: var(--r1); display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); color: var(--accent); }
+.me-ic { flex: none; width: 24px; height: 32px; display: grid; place-items: center; color: var(--text); } /* plain icon, no tinted tile (deslop, 11 Dec) */
 .me-ic svg { width: 19px; height: 19px; color: inherit !important; }
 
 /* Friend request rows: Decline and Accept sit at the end of the row */
@@ -2701,3 +2701,6 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .btn.hold { position: relative; overflow: hidden; }
 .btn.hold::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: .2; transform: scaleX(0); transform-origin: left; pointer-events: none; transition: transform .15s ease; }
 .btn.hold.holding::before { transform: scaleX(1); transition: transform .65s linear; }
+
+/* Settings (v265): Erase all data sits apart from the export rows */
+.sg-danger { margin-top: var(--s4); }

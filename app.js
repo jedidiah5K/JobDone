@@ -220,7 +220,8 @@ const remindOn = () => !!(S && S.profile && S.profile.remind && S.profile.remind
 const hm12 = t => { const [h, m] = t.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
 function remindRows(p) {
   const r = p.remind || {}, on = !!r.on && pushReady(), days = r.days || [0, 1, 2, 3, 4, 5, 6];
-  const row = srow('Daily workout reminder', swi(on, 'remind'), pushReady() ? (on ? 'Only on days you haven’t trained by then. Never on a rest week' : 'A ping at your time if you haven’t trained that day') : 'Add Job’s Done to your Home Screen first, then turn this on');
+  if (!pushReady()) return a2hsRow();
+  const row = srow('Daily workout reminder', swi(on, 'remind'), on ? 'Only on days you haven’t trained by then. Never on a rest week' : 'A ping at your time if you haven’t trained that day');
   if (!on) return row;
   return row + `<label class="xr"><span class="grow">Gym bag</span><input class="xr-in" id="set-bag" data-in="remindBag" maxlength="60" placeholder="Shoes, towel, belt" value="${esc(r.bag || '')}"></label><label class="xr"><span class="grow">Remind me at</span><input class="xr-in" type="time" id="set-remind" data-in="remindAt" value="${esc(r.at || '18:00')}"></label>
     <div class="xr remind-days"><span class="grow">Days</span><div class="rdays">${REMIND_DAYS.map((d, i) => `<button class="rday ${days.includes(i) ? 'on' : ''}" data-a="remindDay" data-k="${i}" aria-pressed="${days.includes(i)}" aria-label="${REMIND_NAMES[i]}">${d}</button>`).join('')}</div></div>`;
@@ -1006,7 +1007,7 @@ function render() {
     tabStartHTML() +
     tab('progress', 'Me', I.me) + tab('me', 'Settings', tabGear()); // Job 10 Dec: Progress became Me, Me became Settings (keys kept)
   renderWorkout();
-  screenChanged(); wireSwipe(); shHist(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
+  screenChanged(); wireSwipe(); shHist(); if (document.querySelector('.app-v')) showVer(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
 }
 function viewHTML(top) { return top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, report: viewReport, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab](); }
 // Copy buttons say "Copied ✓" on themselves for a moment instead of a toast far away.
@@ -1212,11 +1213,11 @@ function gymNewBranch(brand, done) {
   const ind = !brand.id;
   const sh = openSheet(`<div class="stack"><h2>${ind ? 'Add a new gym' : 'Add a ' + esc(brand.name) + ' branch'}</h2>
     ${ind ? `<label class="cap">Gym name<input class="input mt1" id="nb-n" maxlength="60" value="${esc(brand.name)}"></label>` : ''}
-    <label class="cap">${ind ? 'Area' : 'Branch area'}<input class="input mt1" id="nb-b" maxlength="60" placeholder="e.g. Tampines Central"></label>
+    <label class="cap">${ind ? 'Area (optional if it has one place)' : 'Branch area'}<input class="input mt1" id="nb-b" maxlength="60" placeholder="e.g. Tampines Central"></label>
     <button class="btn block primary" id="nb-go">Add it</button></div>`, { label: 'Add a gym', mount: b => {
     const go = b.querySelector('#nb-go');
     go.onclick = async () => {
-      const br = b.querySelector('#nb-b').value.trim(), nm = ind ? b.querySelector('#nb-n').value.trim() : null;
+      const nm = ind ? b.querySelector('#nb-n').value.trim() : null, br = b.querySelector('#nb-b').value.trim() || (ind ? nm : '');
       if (br.length < 2 || (ind && nm.length < 2)) { toast('Give it a name and an area.'); return; }
       go.disabled = true;
       try { const g = await gymRpc('jobdone_gym_add_branch', { p_brand: brand.id, p_branch: br, p_name: nm }); closeSheet(sh); toast('Added. Now add its machines.'); await done(g); }
@@ -1404,9 +1405,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v264';
+const NEWS_ID = '2026-12-v265';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Settings, tidied', 'Workout settings are grouped into Rest timer, Targets and Extras. Help rows open with one tap, Help shows which version you’re on, and Erase all data sits on its own. Gyms with only one place don’t need an area any more.'],
   ['Your gym, faster', 'Pick your gym chain and the usual machines come ticked. Untick what your branch doesn’t have and save. New members can pick their gym while setting up, or skip it if they train at home.'],
   ['Smoother moves', 'Swipe in from the left edge and the page follows your finger, with the page before it sliding in underneath. A quick flick works too, and it also takes you out of a workout. Hold Finish to end a workout, so a stray tap can’t. Copy buttons say Copied, greyed-out buttons say what they need, and the Android back button steps back a page.'],
   ['64 new exercises', 'The library has 64 more lifts, each with a how-to. New groups for Traps, Lower back and Full body, and Kettlebell and Band in the equipment filter. Repeat names like Pec Deck are tucked away, and searching for them finds the main lift.'],
@@ -3355,28 +3357,31 @@ function viewWorkout(v) {
 const swi = (on, a, extra = '') => `<button class="xsw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-a="${a}" ${extra}></button>`;
 const srow = (t, right, sub) => `<div class="xr"><span class="grow">${t}${sub ? `<span class="s">${sub}</span>` : ''}</span>${right}</div>`;
 const snum = (t, id, f, v, ph, unit) => `<label class="xr"><span class="grow">${t}</span><input class="xr-in ${f === 'name' ? '' : 'num'}" inputmode="${f === 'name' ? 'text' : 'decimal'}" id="${id}" data-in="${f === 'name' ? 'profT' : f === 'goalW' ? 'profW' : 'prof'}" data-f="${f}" value="${v == null ? '' : v}" placeholder="${ph || ''}">${unit ? `<span class="xr-u">${unit}</span>` : ''}</label>`;
+const a2hsRow = () => `<button class="xr" data-a="a2hs"><span class="grow">Add to Home Screen to turn on alerts<span class="s">Reminders and rest alerts need the app on your Home Screen</span></span>${I.right}</button>`;
+const hrow = (t, a, sub) => `<button class="xr" data-a="${a}"><span class="grow">${t}<span class="s">${sub}</span></span>${I.right}</button>`;
 const slink = (t, a, cls = '', extra = '') => `<button class="xr ${cls}" data-a="${a}" ${extra}><span class="grow">${t}</span>${cls ? '' : I.right}</button>`;
 // Rep range picker: two numbers, "from" and "to". Either can be left on Skip.
 function repPick(lo, hi, where) {
   const opt = (v, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${v || 'Auto'}</option>`, nums = [0, ...Array.from({ length: 29 }, (_, i) => i + 1)];
   const at = where === 'ob' ? 'data-rr' : 'data-in="repR" data-rr';
+  if (where === 'me' && !lo && !hi) return `<div class="row rr"><select class="input rr-s" ${at}="0" aria-label="Lowest reps">${nums.map(v => opt(v, 0)).join('')}</select></div>`; // Settings: "Auto to Auto reps" read oddly
   return `<div class="row rr"><select class="input rr-s" ${at}="0" aria-label="Lowest reps">${nums.map(v => opt(v, lo || 0)).join('')}</select><span class="sec">to</span><select class="input rr-s" ${at}="1" aria-label="Highest reps">${nums.map(v => opt(v, hi || 0)).join('')}</select><span class="sec">reps</span></div>`;
 }
 // If both numbers are set the wrong way round, swap them.
 function fixRR(o, a, b) { if (o[a] && o[b] && o[a] > o[b]) [o[a], o[b]] = [o[b], o[a]]; if (o[a] && o[a] === o[b]) o[b] = o[a] + 1; }
 function repRangeRow() {
   const r = S.profile.repRange || [], set = r[0] && r[1];
-  return `<div class="xr rr-row"><span class="grow">Rep range<span class="s">${set ? `Move up a weight once you hit ${r[1]} reps, then start again at ${r[0]}` : 'Optional. Leave it on Auto to use each plan’s range.'}</span></span>${repPick(r[0], r[1], 'me')}</div>`;
+  return `<div class="xr rr-row"><span class="grow">Rep range<span class="s">${set ? `Move up a weight once you hit ${r[1]} reps, then start again at ${r[0]}` : 'Auto uses each plan’s range'}</span></span>${repPick(r[0], r[1], 'me')}</div>`;
 }
 // Me is a short hub (Job, 5 Nov: organise the settings): your ID card, then one row per group. Each group is its own page.
 const ME_GROUPS = [
-  ['profile', 'Profile and goals', 'Name, height, goal weight, units, weekly target'],
+  ['profile', 'Profile and goals', 'Name, height, goals, units'],
   ['workouts', 'Workouts', 'Rest, targets, rep range, your exercises'],
-  ['alerts', 'Reminders and sounds', 'Daily weigh-in, sounds'],
-  ['look', 'Theme and app', 'Wallpaper and colours, Home Screen app'],
+  ['alerts', 'Reminders and sounds', 'Workout reminder, weigh-in, sounds'],
+  ['look', 'Theme', 'Theme and text size'],
   ['steps', 'Steps', 'From your phone or watch'],
   ['account', 'Account and data', 'Sign-in, backups, import and export'],
-  ['help', 'Help and about', 'Tour, feedback, privacy, beta features']
+  ['help', 'Help and about', 'Tour, feedback, privacy']
 ];
 function meParts() {
   const p = S.profile, lw = latestWeight(), fw = firstWeight(), on = f => !p[f];
@@ -3395,17 +3400,21 @@ function meParts() {
   </div></section>
 `,
     workouts: `
-  <section><div class="sgh">Workouts</div><div class="sgrp">
-    <label class="xr"><span class="grow">Rest between sets<span class="s">For every exercise. Change one from its ⋯ menu in a workout</span></span><select class="xr-in" id="set-rest" data-in="prof" data-f="defaultRest">${[60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600].concat(REST_OPTS_X(p.defaultRest)).sort((a, b) => a - b).map(v => `<option value="${v}" ${v === (p.defaultRest || 300) ? 'selected' : ''}>${clock(v)}</option>`).join('')}</select></label>
+  <section><div class="sgh">Rest timer</div><div class="sgrp">
+    <label class="xr"><span class="grow">Rest between sets<span class="s">Change one lift from its ⋯ menu</span></span><select class="xr-in" id="set-rest" data-in="prof" data-f="defaultRest">${[60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 600].concat(REST_OPTS_X(p.defaultRest)).sort((a, b) => a - b).map(v => `<option value="${v}" ${v === (p.defaultRest || 300) ? 'selected' : ''}>${clock(v)}</option>`).join('')}</select></label>
     <label class="xr"><span class="grow">Rest between sides<span class="s">Left to right on one-side lifts</span></span><select class="xr-in" id="set-unirest" data-in="uniRest">${[...new Set(UNI_OPTS.map(([v]) => v).concat(p.uniRest == null ? [] : [p.uniRest]))].sort((x, y) => x - y).map(v => `<option value="${v}" ${v === (p.uniRest == null ? 30 : p.uniRest) ? 'selected' : ''}>${v ? clock(v) : 'No timer'}</option>`).join('')}</select></label>
-    ${srow("Today's targets", swi(on('noTargets'), 'pset', 'data-f="noTargets"'), 'Top of your rep range last time adds weight, otherwise one more rep')}
-    ${srow('Deload week', swi(isDeload(today()), 'deload'), 'This week only. Lighter sessions won’t change your last-time numbers')}
+    ${srow('Start rest automatically', swi(on('noAutoRest'), 'pset', 'data-f="noAutoRest"'))}
+    ${HOSTED ? (pushReady() ? srow('Notify when rest ends', swi(!!p.restPush, 'restPush'), 'Even with your phone locked') : a2hsRow()) : ''}
+    ${srow('Keep screen awake', swi(on('noWake'), 'pset', 'data-f="noWake"'), 'While a workout is open')}
+  </div></section>
+  <section><div class="sgh">Targets</div><div class="sgrp">
+    ${srow("Today's targets", swi(on('noTargets'), 'pset', 'data-f="noTargets"'), 'Adds weight or a rep from last time')}
     ${p.noTargets ? '' : srow('Show the target line', swi(!!p.tgtLine, 'pset', 'data-f="tgtLine"'), 'A line under each lift saying what to aim for')}
     ${repRangeRow()}
+    ${srow('Deload week', swi(isDeload(today()), 'deload'), 'Lighter week. Doesn’t change your last-time numbers')}
+  </div></section>
+  <section><div class="sgh">Extras</div><div class="sgrp">
     ${srow('Log how hard sets felt (RPE)', swi(!!p.rpe, 'pset', 'data-f="rpe"'), 'Tap 6 to 10 after each working set')}
-    ${srow('Start rest automatically', swi(on('noAutoRest'), 'pset', 'data-f="noAutoRest"'))}
-    ${HOSTED ? srow('Notify when rest ends', swi(!!p.restPush && pushReady(), 'restPush'), pushReady() ? 'A notification when the timer ends, even with your phone locked' : 'Add Job’s Done to your Home Screen first, then turn this on') : ''}
-    ${srow('Keep screen awake', swi(on('noWake'), 'pset', 'data-f="noWake"'), 'While a workout is open')}
     ${srow('Confetti', swi(on('noConfetti'), 'pset', 'data-f="noConfetti"'), 'For PRs and finished workouts')}
     ${Object.keys(p.skipAsk || {}).length ? srow('Pop-ups you turned off', '<button class="btn sm" data-a="askAgain">Ask again</button>', plural(Object.keys(p.skipAsk).length, 'pop-up') + ' set to don’t ask again') : ''}
     ${slink('My exercises and muscle groups', 'myEx')}
@@ -3423,16 +3432,13 @@ function meParts() {
   </div><div class="sgf">Sounds play over your music without pausing it. No sound? Your phone is on silent, which mutes websites.</div></section>
 `,
     look: `
-  <section><div class="sgh">Text size</div><div class="sgrp">${srow('Text size', textSizeSeg(), 'Makes all the writing in the app bigger')}</div></section>
+  <section><div class="sgh">Text size</div><div class="sgrp">${srow('', textSizeSeg(), 'Makes all the writing in the app bigger')}</div></section>
   <section><div class="sgh">Theme</div><div class="sgrp pad">
     <div class="themes">${THEMES.map(t => `<button class="theme-opt ${theme() === t.k ? 'on' : ''}" data-a="theme" data-k="${t.k}"><i style="background:${t.sw}"></i>${t.name}</button>`).join('')}</div>
   </div></section>
   ${p.owner && theme() === 'cliffs' ? `<section><div class="sgh">Summit sky</div><div class="sgrp pad">
     <div class="themes">${SKY_LOCKS.map(([k, n, h]) => { const c = skyNow(h == null ? new Date().getHours() + new Date().getMinutes() / 60 : h); return `<button class="theme-opt ${(p.skyLock || 'auto') === k ? 'on' : ''}" data-a="skyLock" data-k="${k}"><i style="background:linear-gradient(180deg, ${c.s1}, ${c.s2} 55%, ${c.s3})"></i>${n}</button>`; }).join('')}</div>
   </div><div class="sgf">Only you see this. Auto follows the clock.</div></section>` : ''}
-  <section><div class="sgh">App</div><div class="sgrp">
-    ${slink(isStandalone() ? 'Home Screen app: installed' : 'Add Job’s Done to your Home Screen', 'a2hs')}
-  </div></section>
 `,
     steps: `
   <section><div class="sgh">${p.stepSrc ? 'Steps from ' + esc(p.stepSrc) : 'Steps'}</div><div class="sgrp">
@@ -3464,20 +3470,21 @@ function meParts() {
   <section><div class="sgh">Your data</div><div class="sgrp">
     <label class="xr" for="csv-file"><span class="grow">Import workouts from CSV</span>${I.right}</label><input type="file" id="csv-file" accept=".csv,text/csv" data-in="csvFile" hidden>
     <label class="xr" for="bk-file"><span class="grow">Restore from a backup</span>${I.right}</label><input type="file" id="bk-file" accept=".json,application/json" data-in="bkFile" hidden>
-    ${slink('Export backup (JSON)', 'export', '', 'data-k="json"')}
-    ${slink('Export spreadsheet (CSV)', 'export', '', 'data-k="csv"')}
-    ${slink('Erase all data', 'reset', 'danger')}
+    <button class="xr" data-a="export" data-k="json"><span class="grow">Save a backup<span class="s">A JSON file you can restore later</span></span>${I.right}</button>
+    <button class="xr" data-a="export" data-k="csv"><span class="grow">Save as spreadsheet<span class="s">A CSV file of every set</span></span>${I.right}</button>
   </div><div class="sgf">${pend().size && mode === 'cloud' && syncState === 'offline' ? `${pend().size} change${pend().size > 1 ? 's' : ''} saved on this phone, waiting for signal to sync. ` : ''}${HOSTED ? (mode === 'cloud' ? 'Saved to your Job’s Done account. Sign in on any device and your log is there.' : 'Not signed in. Changes are kept on this device until you sign in.') : mode === 'cloud' ? 'Saved to your account. Sign in on any device and your log is there.' : 'Saved on this phone only. Sign in to keep it in your account.'}</div></section>
+  <section class="sg-danger"><div class="sgrp">${slink('Erase all data', 'reset', 'danger')}</div></section>
 `,
     help: `
   ${HOSTED && USER ? `<section><div class="sgh">Beta</div><div class="sgrp">
     ${srow('My Gym', swi(gymOn(), 'gymToggle'), 'Workouts built from your gym’s machines. Gym lists are shared with others at that gym')}
   </div></section>` : ''}
   <section><div class="sgh">Help</div><div class="sgrp">
-    ${srow('Take the tour', '<button class="btn sm" data-a="tourGo">Start</button>', 'A quick walk through the app and a practice workout')}
-    ${S.profile.owner && !DEMO ? srow('Try as a new user', '<button class="btn sm" data-a="testerGo">Start</button>', 'Only you see this. A fresh account from the first screen. Nothing is saved, and your account comes back when you leave.') : ''}
-    ${srow('What’s new', '<button class="btn sm" data-a="newsSheet">Show</button>', 'What changed in the latest update')}
-    ${srow('Updates', '<button class="btn sm" data-a="updCheck">Check</button>', 'See if a newer version is out')}
+    ${hrow('Take the tour', 'tourGo', 'A quick walk through the app and a practice workout')}
+    ${S.profile.owner && !DEMO ? hrow('Try as a new user', 'testerGo', 'Only you see this. A fresh account from the first screen. Nothing is saved, and your account comes back when you leave.') : ''}
+    ${hrow('What’s new', 'newsSheet', 'What changed in the latest update')}
+    ${hrow('Check for updates', 'updCheck', '<span class="app-v" data-pre="You’re on ">Tap to check</span>')}
+    ${slink(isStandalone() ? 'Home Screen app: installed' : 'Add Job’s Done to your Home Screen', 'a2hs')}
   </div></section>
   <section><div class="sgh">About</div><div class="sgrp">
     ${slink('Send feedback or report a bug', 'feedback')}
@@ -3491,14 +3498,17 @@ function meParts() {
 }
 function viewMe() { // Settings tab (Job, 10 Dec): the profile and ID card moved to the Me tab
   const p = S.profile;
-  const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name + ' theme', account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
+  const sub = { look: (THEMES.find(t => t.k === theme()) || THEMES[0]).name, account: HOSTED && USER ? esc(USER.email || 'Your account') : isGuest() ? 'On this phone only' : 'Backups, import and export', steps: p.stepSrc ? 'From ' + esc(p.stepSrc) : 'From your phone' };
   return `<div class="stack"><div class="top"><h1>Settings</h1></div>
   <div class="sgrp">
     ${ME_GROUPS.map(([k, t, d]) => `<button class="xr me-xr" data-a="meGroup" data-k="${k}"><i class="me-ic">${IC['me_' + k] || ''}</i><span class="grow">${t}<span class="s">${sub[k] || d}</span></span>${I.right}</button>`).join('')}
   </div>
-  <p class="tc cap beta-foot">Job’s Done early beta</p>
+  <p class="tc cap beta-foot">Early beta<span class="app-v"></span></p>
 </div>`;
 }
+// The version shown in Settings comes from the offline cache name (sw.js CACHE), so it's bumped once per release in one place.
+const appVer = () => (window.caches ? caches.keys() : Promise.resolve([])).then(k => { const n = Math.max(0, ...k.map(x => +((x.match(/^jobdone-v(\d+)$/) || [])[1] || 0))); return n ? 'v' + n : ''; }).catch(() => '');
+function showVer() { appVer().then(v => { if (v) document.querySelectorAll('.app-v').forEach(e => { e.textContent = (e.dataset.pre != null ? e.dataset.pre : ' · ') + v; }); }); }
 function viewSet(top) {
   const g = ME_GROUPS.find(x => x[0] === top.k) || ME_GROUPS[0];
   return `<div class="stack">${backBtn('Settings')}<div class="top pt0"><div><div class="eyebrow">Settings</div><h1>${g[1]}</h1></div></div>
@@ -6863,7 +6873,7 @@ function obBody(k) {
   if (k === 'gymat') return `<h1 class="ob-t">Which gym do you go to?</h1><p class="sec ob-s">We’ll load the machines it usually has, so your workouts fit your gym. You can fix the list later.</p>
     <div class="field"><label for="ob-gb">Gym</label><select class="input" id="ob-gb"><option value="">Pick your gym</option>${GYM_CHAINS.map(c => `<option ${OB.gymB === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="other" ${OB.gymB === 'other' ? 'selected' : ''}>Another gym</option></select></div>
     ${OB.gymB === 'other' ? `<div class="field"><label for="ob-gn">Gym name</label><input class="input" id="ob-gn" maxlength="60" autocomplete="off" value="${esc(OB.gymN || '')}" placeholder="e.g. Iron Temple"></div>` : ''}
-    ${OB.gymB ? `<div class="field"><label for="ob-ga">Area or branch</label><input class="input" id="ob-ga" maxlength="60" autocomplete="off" value="${esc(OB.gymA || '')}" placeholder="e.g. Bonifacio Global City"></div>` : ''}`;
+    ${OB.gymB ? `<div class="field"><label for="ob-ga">${OB.gymB === 'other' ? 'Area (optional if it has one place)' : 'Area or branch'}</label><input class="input" id="ob-ga" maxlength="60" autocomplete="off" value="${esc(OB.gymA || '')}" placeholder="e.g. Bonifacio Global City"></div>` : ''}`;
   if (k === 'block') return `<h1 class="ob-t">What gets in the way most?</h1><p class="sec ob-s">Pick the one that sounds most like you.</p>
     <div class="tmpl">${Object.entries(OB_BLOCK).map(([b, [n, d]]) => `<button data-block="${b}" class="${OB.block === b ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
   if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
@@ -7004,7 +7014,7 @@ function renderWelcomePublic() {
     if (k === 'days' && !OB.days) return err('Pick how often you plan to train.');
     if (k === 'prefs' && OB.prefs.push && HOSTED && pushReady() && !(window.Notification && Notification.permission === 'granted')) { obPushAsk().then(ok => { if (!ok) OB.prefs.push = false; go(1); }); return; }
     if (k === 'gymat' && OB.gymB === 'other' && (OB.gymN || '').length < 2) return err('Type your gym’s name, or skip.');
-    if (k === 'gymat' && OB.gymB && (OB.gymA || '').length < 2) return err('Add the area or branch, or skip.');
+    if (k === 'gymat' && OB.gymB && OB.gymB !== 'other' && (OB.gymA || '').length < 2) return err('Add the area or branch, or skip.');
     if (k === 'block' && !OB.block) return err('Pick the one that fits best.');
     if (k === 'gender' && !OB.gender) return err('Pick one. “Prefer not to say” is fine.');
     if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
@@ -7021,7 +7031,7 @@ function obFinish() {
   const p = S.profile, num = x => { const v = parseFloat(x); return isNaN(v) ? null : v; };
   p.name = (OB.name || '').slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
   const fresh = !!OB.ready; if (isStandalone() || fresh) p.a2hs = today(); p.block = OB.block || null;
-  if ((OB.where || 'gym') === 'gym' && OB.gymB && (OB.gymA || '').length >= 2) p.gymWant = { b: OB.gymB === 'other' ? OB.gymN : OB.gymB, a: OB.gymA, ind: OB.gymB === 'other' }; // joined once there's an account (gymRefresh)
+  if ((OB.where || 'gym') === 'gym' && OB.gymB && ((OB.gymA || '').length >= 2 || OB.gymB === 'other')) p.gymWant = { b: OB.gymB === 'other' ? OB.gymN : OB.gymB, a: (OB.gymA || '').length >= 2 ? OB.gymA : OB.gymN, ind: OB.gymB === 'other' }; // one-place gym: its name stands in as the branch // joined once there's an account (gymRefresh)
   try { localStorage.removeItem('jd-ob'); } catch (e) {}
   if (fresh && pf0(OB).push && window.Notification && Notification.permission === 'granted') setTimeout(() => pushOn(), 1500);
   if ((fresh || isGuest()) && HOSTED && !isStandalone()) setTimeout(() => openInstallGuide(true), 300); // plan is saved now, so opening from the icon and signing in loses nothing
