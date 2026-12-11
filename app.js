@@ -794,7 +794,9 @@ function showUpdateBar() {
   el.querySelector('.upd-x').onclick = () => el.remove();
 }
 let SH_HIST = false, SH_SKIP = 0, SH_T = 0;
-const shHist = () => { clearTimeout(SH_T); SH_T = setTimeout(() => { try {
+// iPhone has no back button, and history entries switch on its own edge swipe, which fights ours and leaves a half-faded snapshot on screen (Job, 11 Dec). Android only.
+const NO_HIST = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const shHist = () => { if (NO_HIST) return; clearTimeout(SH_T); SH_T = setTimeout(() => { try {
   const can = SHEETS.length || (A && A.open) || NAV.stack.length; // one spare history entry while there is somewhere to go back to, so Android back steps back
   if (can && !SH_HIST) { history.pushState({ jdSheet: 1 }, ''); SH_HIST = true; }
   else if (!can && SH_HIST) { SH_HIST = false; SH_SKIP++; history.back(); } } catch (e) {} }, 60); };
