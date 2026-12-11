@@ -2692,3 +2692,12 @@ body:has(#upd) .toast { top: calc(env(safe-area-inset-top, 0px) + 72px); }
 .me-pg > .stack { gap: var(--s3) !important; }
 .me-pg .idc-prev + .row { margin-top: var(--s1); }
 .me-pg .pg-h { margin-top: 0; }
+/* Swipe back (v261): the page before slides in underneath the one being dragged away */
+#under { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--s3)) max(var(--s4), env(safe-area-inset-right, 0px)) 0 max(var(--s4), env(safe-area-inset-left, 0px)); }
+#screen.sw-back { background: var(--bg); box-shadow: -12px 0 24px rgba(0,0,0,.25); } /* solid while dragged, so the page underneath doesn't show through */
+#wk.sw-back { box-shadow: -12px 0 24px rgba(0,0,0,.25); }
+/* Hold-to-finish (v261) */
+.btn.hold { position: relative; overflow: hidden; }
+.btn.hold::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: .2; transform: scaleX(0); transform-origin: left; pointer-events: none; transition: transform .15s ease; }
+.btn.hold.holding::before { transform: scaleX(1); transition: transform .65s linear; }

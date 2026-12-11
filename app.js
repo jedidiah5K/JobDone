@@ -766,6 +766,8 @@ const busy = () => SHEETS.length || document.querySelector('.toast, .cele, #tour
 let LATER = null;
 // A pop-up nobody asked for opens only once the screen is clear, instead of closing what's there (tries for ~40 s).
 const whenClear = (fn, wait = 700, k = 0) => setTimeout(() => { if (busy()) return k < 25 && whenClear(fn, 1500, k + 1); fn(); }, wait);
+// One-time tips for gestures nobody would find, each shown once, at the moment it's useful.
+function tipOnce(id, text) { const p = S && S.profile; if (!p || TOUR || (p.tips || {})[id]) return; p.tips = { ...(p.tips || {}), [id]: 1 }; persist('jd/meta'); toastLater(text, 4000); }
 function toastLater(html, ms = 3000) {
   const first = !LATER; LATER = { html, ms, until: Date.now() + 20000 };
   if (!first) return;
@@ -793,9 +795,10 @@ function showUpdateBar() {
 }
 let SH_HIST = false, SH_SKIP = 0, SH_T = 0;
 const shHist = () => { clearTimeout(SH_T); SH_T = setTimeout(() => { try {
-  if (SHEETS.length && !SH_HIST) { history.pushState({ jdSheet: 1 }, ''); SH_HIST = true; }
-  else if (!SHEETS.length && SH_HIST) { SH_HIST = false; SH_SKIP++; history.back(); } } catch (e) {} }, 60); };
-addEventListener('popstate', () => { if (SH_SKIP) { SH_SKIP--; return; } if (!SH_HIST) return; SH_HIST = false; if (SHEETS.length) closeSheet(); });
+  const can = SHEETS.length || (A && A.open) || NAV.stack.length; // one spare history entry while there is somewhere to go back to, so Android back steps back
+  if (can && !SH_HIST) { history.pushState({ jdSheet: 1 }, ''); SH_HIST = true; }
+  else if (!can && SH_HIST) { SH_HIST = false; SH_SKIP++; history.back(); } } catch (e) {} }, 60); };
+addEventListener('popstate', () => { if (SH_SKIP) { SH_SKIP--; return; } if (!SH_HIST) return; SH_HIST = false; if (SHEETS.length) closeSheet(); else if (A && A.open) minimizeWk(); else if (NAV.stack.length) back(); });
 function openSheet(html, opts = {}) {
   const root = $('#sheets');
   // One pop-up at a time (Job, 23 Nov): a new sheet closes what's on screen. Confirm boxes sit over the sheet that asked.
@@ -989,7 +992,7 @@ function render() {
   const top = NAV.stack[NAV.stack.length - 1];
   const scr = $('#screen'); const keep = scr.scrollTop;
   let html;
-  const view = () => top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, report: viewReport, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab]();
+  const view = () => viewHTML(top);
   try { html = view(); } catch (e) { if (!top && NAV.tab === 'today') throw e; console.error(e); reportError('Page crashed: ' + (e && e.message), (top ? top.v : NAV.tab) + ' ' + String(e && e.stack || '').slice(0, 240)); NAV = { tab: 'today', stack: [], prog: 'body', range: '6M' }; return render(); }
   try { localStorage.setItem('jd-nav', JSON.stringify(NAV)); } catch (e) {}
   scr.innerHTML = resolveVars(html);
@@ -1001,8 +1004,20 @@ function render() {
     tabStartHTML() +
     tab('progress', 'Me', I.me) + tab('me', 'Settings', tabGear()); // Job 10 Dec: Progress became Me, Me became Settings (keys kept)
   renderWorkout();
-  screenChanged(); wireSwipe(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
+  screenChanged(); wireSwipe(); shHist(); coach(); tourAuto(); whatsNew(); idSync(); labelIcons(document);
 }
+function viewHTML(top) { return top ? ({ split: viewSplit, splitEdit: viewSplitEdit, exercise: viewExercise, compare: viewCompare, workout: viewWorkout, weights: viewWeights, report: viewReport, gym: viewGym, idcard: viewIdCard, rewards: viewRewards, friends: viewFriends, set: viewSet, admin: viewAdmin })[top.v](top) : ({ today: viewToday, splits: viewSplits, friends: viewFriends, progress: viewProgress, me: viewMe })[NAV.tab](); }
+// Copy buttons say "Copied ✓" on themselves for a moment instead of a toast far away.
+// The card you tapped grows into the workout screen (only when the workout actually opened).
+function growFrom(el, fn) {
+  const c = el && (el.closest('.card') || el), r = c && c.getBoundingClientRect(), out = fn(), wk = $('#wk');
+  if (r && r.width && wk && !wk.hidden && A && A.open && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const w = wk.getBoundingClientRect(), cl = `inset(${Math.max(0, r.top - w.top)}px ${Math.max(0, w.right - r.right)}px ${Math.max(0, w.bottom - r.bottom)}px ${Math.max(0, r.left - w.left)}px round 20px)`;
+    try { wk.animate([{ clipPath: cl, opacity: .5 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' }); } catch (e) {}
+  }
+  return out;
+}
+function copiedBtn(b, msg = 'Copied') { if (!b || !b.isConnected || b.dataset.was != null) { if (!b || !b.isConnected) toast(msg); return; } b.dataset.was = b.innerHTML; b.style.minWidth = b.offsetWidth + 'px'; b.textContent = msg + ' ✓'; b.classList.add('copied'); setTimeout(() => { if (b.dataset.was != null) b.innerHTML = b.dataset.was; delete b.dataset.was; b.classList.remove('copied'); }, 1400); }
 function labelIcons(root) { root.querySelectorAll('button[aria-label]:not([title])').forEach(b => { if (!b.textContent.trim()) b.title = b.getAttribute('aria-label'); }); }
 const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; // JS scrolls follow Reduce Motion too
 document.addEventListener('focusin', e => { const f = e.target; if (f.matches && f.matches('input, textarea, select') && f.closest('.sheet')) setTimeout(() => f.scrollIntoView({ block: 'center', behavior: smooth() }), 300); });
@@ -1126,7 +1141,7 @@ function viewGym() {
   const others = (GYM.mine || []).filter(m => m.gym_id !== c.gym_id);
   return `<div class="stack">${backBtn()}
     <div class="top pt0"><div class="gym-top"><div class="eyebrow">My Gym ${gymBeta}</div><h1 class="gym-h1" title="${esc(c.brand)}">${esc(c.brand)}</h1>${c.independent ? `<div class="cap gym-1l">${esc(c.branch)}</div>` : `<button class="cap daychip gym-1l" data-a="gymSwitch" title="${esc(c.branch)}">Training at: ${esc(c.branch)} ▾</button>`}</div></div>
-    <button class="btn block primary" data-a="gymBuild" ${usable ? '' : 'disabled'}>Build today’s workout</button>
+    <button class="btn block primary" data-a="gymBuild" ${usable ? '' : 'disabled'}>${usable ? 'Build today’s workout' : 'Add a machine first'}</button>
     ${gymGameHTML()}
     ${rows.length ? '' : gymStarterHTML(c)}
     <div class="card"><div class="card-h"><span class="eyebrow">Equipment · ${usable}</span><button class="cap link" data-a="gymPick">+ Add</button></div>
@@ -1211,17 +1226,17 @@ function gymPick(preset) {
   const sh = openSheet(`<div class="stack"><div><div class="eyebrow">${esc(gymTitle(c))}</div><h2>Add machines</h2></div>
     <input class="input" id="gp-q" placeholder="Search, e.g. pec dec, cable, leg press" maxlength="60" autocomplete="off">
     <div class="list" id="gp-l"></div>
-    <button class="btn block primary" id="gp-go" disabled>Add</button>
+    <button class="btn block primary" id="gp-go" disabled>Pick a machine first</button>
     <button class="link" data-a="feedback">Can’t find a machine? Send us its name</button></div>`, { label: 'Add machines', mount: b => {
     const l = b.querySelector('#gp-l'), q = b.querySelector('#gp-q'), go = b.querySelector('#gp-go');
     const sc = (t, v) => { if (!v) return 1; v = v.toLowerCase(); const hit = s => s.toLowerCase().includes(v); return hit(t.name) ? 3 : t.nicknames.some(hit) ? 2 : t.lifts.some(hit) ? 1 : fuzzy([t.name, ...t.nicknames, ...t.lifts].join(' '), v) ? 0.5 : 0; }; // last: typos
     const draw = () => {
       const v = q.value.trim(), list = types.map(t => ({ t, s: sc(t, v) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.t.sort - b.t.sort);
       l.innerHTML = list.map(({ t }) => `<label class="li"><div class="grow"><div class="t">${esc(t.name)}</div><div class="s">${have.has(t.key) ? 'Already added' : esc(t.lifts.slice(0, 3).join(', '))}</div></div><input type="checkbox" class="cbox" value="${t.key}" ${pick.has(t.key) || have.has(t.key) ? 'checked' : ''} ${have.has(t.key) ? 'disabled' : ''}></label>`).join('') || `<div class="empty">No machine called “${esc(v)}”. Send us its name below and we’ll add it.</div>`;
-      go.disabled = !pick.size; go.textContent = pick.size ? 'Add ' + plural(pick.size, 'machine') : 'Add';
+      go.disabled = !pick.size; go.textContent = pick.size ? 'Add ' + plural(pick.size, 'machine') : 'Pick a machine first';
     };
     q.oninput = draw;
-    l.onchange = ev => { const x = ev.target; if (!x.value) return; x.checked ? pick.add(x.value) : pick.delete(x.value); go.disabled = !pick.size; go.textContent = pick.size ? 'Add ' + plural(pick.size, 'machine') : 'Add'; };
+    l.onchange = ev => { const x = ev.target; if (!x.value) return; x.checked ? pick.add(x.value) : pick.delete(x.value); go.disabled = !pick.size; go.textContent = pick.size ? 'Add ' + plural(pick.size, 'machine') : 'Pick a machine first'; };
     go.onclick = () => { closeSheet(sh); gymAdd([...pick], 'list'); };
     draw();
   } });
@@ -1369,9 +1384,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v259';
+const NEWS_ID = '2026-12-v261';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Smoother moves', 'Swipe in from the left edge and the page follows your finger, with the page before it sliding in underneath. A quick flick works too, and it also takes you out of a workout. Hold Finish to end a workout, so a stray tap can’t. Copy buttons say Copied, greyed-out buttons say what they need, and the Android back button steps back a page.'],
   ['64 new exercises', 'The library has 64 more lifts, each with a how-to. New groups for Traps, Lower back and Full body, and Kettlebell and Band in the equipment filter. Repeat names like Pec Deck are tucked away, and searching for them finds the main lift.'],
   ['Me, tidied', 'Me opens on your card. Everything below it is evenly spaced, the Boulder card is cleaner, and every box in the app now has the same look as the cards. The tab icons are the same size too.'],
   ['Friends, tidied', 'Friends training now show as training, not “Nothing yet today”. Names sit under faces, a green dot means someone is training, and long names stay on one line. What friends see moved to Settings, next to a new Updates check.'],
@@ -2708,7 +2724,7 @@ function resolveVars(html) {
   });
 }
 const rerender = () => { NAV.keepScroll = true; render(); };
-function go(v) { NAV.stack.push(v); render(); }
+function go(v) { NAV.stack.push(v); render(); if (ix().ws.length && matchMedia('(pointer: coarse)').matches) tipOnce('back', 'Tip: swipe in from the left edge to go back.'); }
 function back() { NAV.stack.pop(); render(); }
 const backBtn = (label = 'Back') => `<button class="back" data-a="back" aria-label="Back to ${esc(label)}">${I.left}</button>`; // round arrow on every screen and theme (Job, 24 Nov)
 
@@ -4191,13 +4207,13 @@ function openMusclePick() {
   const sh = openSheet(`<div class="stack"><h2>Pick muscles</h2><div class="cap">Tap the front or back. Tap again to unpick.</div>
     <div class="bm-row mp-row">${fig(BODY.f, BODY.of, '0 0 724 1448')}${fig(BODY.b, BODY.ob, '724 0 724 1448')}</div>
     <div class="mp-chips" id="mp-chips"></div><div class="cap" id="mp-list"></div>
-    <button class="btn primary block" id="mp-go" disabled>Start workout</button></div>`, { label: 'Pick muscles', mount: b => {
+    <button class="btn primary block" id="mp-go" disabled>Tap a muscle first</button></div>`, { label: 'Pick muscles', mount: b => {
     const draw = () => {
       b.querySelectorAll('[data-mg]').forEach(p => p.classList.toggle('bm-p', sel.has(p.dataset.mg)));
       const gs = Object.keys(PK_MUS).filter(g => sel.has(g)), plan = musclePlan(gs);
       b.querySelector('#mp-chips').innerHTML = gs.map(g => `<button class="pill" data-mg="${g}">${g} ✕</button>`).join('');
       b.querySelector('#mp-list').textContent = plan.length ? plan.join(' · ') : '';
-      b.querySelector('#mp-go').disabled = !plan.length;
+      { const g = b.querySelector('#mp-go'); g.disabled = !plan.length; g.textContent = plan.length ? 'Start workout' : gs.length ? 'No lifts for that yet' : 'Tap a muscle first'; }
     };
     b.onclick = ev => {
       const m = ev.target.closest('[data-mg]'); if (m) { const g = m.dataset.mg; if (sel.has(g)) sel.delete(g); else sel.add(g); return draw(); }
@@ -4283,7 +4299,7 @@ function livePR(e) {
 const restSave = () => { try { localStorage.setItem(LS_KEY + ':rest', JSON.stringify(A ? REST : null)); } catch (e) {} };
 const restLoad = () => { try { const r = JSON.parse(localStorage.getItem(LS_KEY + ':rest')); return A && r && (r.paused || r.end > Date.now()) ? r : null; } catch (e) { return null; } };
 function renderWorkout() {
-  syncRestPush(); restSave(); screenChanged();
+  syncRestPush(); restSave(); screenChanged(); shHist();
   const el = $('#wk'); if (!el) return;
   if (!A || !A.open) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
@@ -4298,14 +4314,14 @@ function renderWorkout() {
   const allIn = totalSets && doneSets === totalSets;
   el.innerHTML = resolveVars(`<div class="wk-head"><div class="row wk-top"><button class="icon-btn" data-a="minWk" aria-label="Minimise workout">${I.down}</button>
       <div class="grow wk-t"><div class="wkname ell">${esc(A.splitName)}</div><div class="cap num ell wk-meta">${A.date ? `<button class="cap daychip" data-a="wkDay">${esc(fmtDate(A.date, { wd: true }))} ▾</button> · ` : `<span data-elapsed>${fmtDur(Date.now() - A.start)}</span> · `}${doneSets} of ${plural(totalSets, 'set')} · <span data-roll="${dv}">${dvol(dv)}</span> ${U()}${gv ? ` · <span class="${dv >= gv ? 'pos' : ''}">${dv >= gv ? 'past last time' : dvol(gv - dv) + ' ' + U() + ' to match last time'}</span>` : ''}</div></div>
-      ${GAME_ON && !A.practice && (FRIENDS || []).length ? `<button class="icon-btn far-btn" data-a="partyAdd" aria-label="Invite friends" title="Invite friends">${IC.team}</button>` : ''}<button class="icon-btn far-btn" data-a="wkSettings" aria-label="Workout settings" title="Workout settings">${IC.gear}</button><button class="btn sm ${allIn ? 'primary' : 'wk-fin'}" data-a="finish">Finish</button></div>
+      ${GAME_ON && !A.practice && (FRIENDS || []).length ? `<button class="icon-btn far-btn" data-a="partyAdd" aria-label="Invite friends" title="Invite friends">${IC.team}</button>` : ''}<button class="icon-btn far-btn" data-a="wkSettings" aria-label="Workout settings" title="Workout settings">${IC.gear}</button><button class="btn sm hold ${allIn ? 'primary' : 'wk-fin'}" data-a="finish" aria-label="Hold to finish the workout">Finish</button></div>
     ${A.locker ? `<button class="wk-note on" data-a="lockerNote">${IC.key}<span class="ell">${esc(A.locker)}</span></button>` : ''}
     ${gv ? `<div class="race" aria-hidden="true"><i class="ghost" style="width:${gv / scale * 100}%"></i><i class="me ${dv >= gv ? 'ahead' : ''}" style="width:${dv / scale * 100}%"></i></div>` : ''}
     ${GAME_ON ? partnerStrip() : ''}
   </div>
   <div class="wk-body">${A.ex.map(exCardHTML).join('')}
     <button class="btn block" data-a="wkAddEx">Add exercise</button>
-    <button class="btn block ${allIn ? 'primary' : ''}" data-a="finish">Finish workout</button>
+    <button class="btn block hold ${allIn ? 'primary' : ''}" data-a="finish">Hold to finish</button>
     <button class="self-c c-neg link" data-a="wkDiscard">Discard workout</button>
     ${GAME_ON && A.turns ? '<div class="pt-dock-space"></div>' : ''}
   </div>
@@ -4730,6 +4746,7 @@ function logSet(ei, si) {
   const e = A.ex[ei], s = e.sets[si];
   if (!s.done && !s.r) { toast('Add your reps first.'); return; } // an empty set shouldn't count or start rest
   s.done = !s.done; s.at = s.done ? Date.now() : null; if (s.done) delete A.endAt;
+  if (s.done && !A.practice) { if (e.sets.slice(si + 1).some(x => !x.done && x.t === s.t)) tipOnce('copy', 'Tip: hold a set to copy its kg and reps into the sets below.'); else if (ix().ws.length) tipOnce('swipe', 'Tip: swipe a set right to tick it off, or left to delete it.'); }
   if (s.done) {
     buzz(10);
     const pr = livePR(e)[si];
@@ -5875,7 +5892,7 @@ function openSyncKey() {
         <button class="btn block" data-copy="${esc(key)}">Copy key</button>
         <div class="field"><label>Shortcut address</label><textarea class="input num" readonly rows="2" style="min-height:0">${esc(url)}</textarea></div>
         <button class="btn block" data-copy="${esc(url)}">Copy address</button></div>`;
-      for (const c of el.querySelectorAll('[data-copy]')) c.onclick = async () => { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Copied'); } catch (e) { toast('Press and hold the text to copy it'); } };
+      for (const c of el.querySelectorAll('[data-copy]')) c.onclick = async () => { try { await navigator.clipboard.writeText(c.dataset.copy); copiedBtn(c); } catch (e) { toast('Press and hold the text to copy it'); } };
     } catch (e) { b.disabled = false; toast('Couldn’t create the key. Check your connection and try again.'); }
   };
   } });
@@ -6750,7 +6767,7 @@ async function recoverySheet(fresh) {
     <p class="m0 f15 sec">If you forget your password, this code lets you set a new one. Take a screenshot or keep it in your notes. It works once${fresh ? '' : ', and your old code no longer works'}.</p>
     <div class="card tc"><b class="num" style="font-size:28px;letter-spacing:.08em">${esc(c)}</b></div>
     <button class="btn block" id="rc-copy">Copy code</button><button class="btn primary block" data-a="closeSheet">I saved it</button></div>`, { label: 'Recovery code', mount: b => {
-    b.querySelector('#rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(c); toast('Copied'); } catch (e) { toast('Couldn’t copy. Take a screenshot instead.'); } };
+    b.querySelector('#rc-copy').onclick = async () => { try { await navigator.clipboard.writeText(c); copiedBtn(b.querySelector('#rc-copy')); } catch (e) { toast('Couldn’t copy. Take a screenshot instead.'); } };
   } });
   return sh;
 }
@@ -7132,7 +7149,7 @@ async function doExport(kind) {
     catch (e) { if (e && e.code === 'declined') return; if (e && e.code === 'rate_limited') { toast('A save prompt is already open.'); return; } }
   }
   const sh = openSheet(`<div class="stack"><h2>Export</h2><p class="m0 cap">Saving files isn’t available here. Copy the text below instead.</p><textarea class="f13 input num" style="min-height:240px" readonly id="ex-t"></textarea><button class="btn primary block" id="ex-c">Copy</button></div>`, {
-    mount: b => { const t = b.querySelector('#ex-t'); t.value = data; b.querySelector('#ex-c').onclick = () => { navigator.clipboard.writeText(data).then(() => toast('Copied'), () => { t.focus(); t.select(); }); }; },
+    mount: b => { const t = b.querySelector('#ex-t'); t.value = data; b.querySelector('#ex-c').onclick = () => { navigator.clipboard.writeText(data).then(() => copiedBtn(b.querySelector('#ex-c')), () => { t.focus(); t.select(); }); }; },
   });
 }
 async function eraseAll() {
@@ -7151,7 +7168,7 @@ const ACT = {
   tab: el => { if (el.dataset.k === 'today' && NAV.tab === 'today' && !NAV.stack.length) VIEWDAY = null; if (el.dataset.k === 'friends') { idTurnOn(); frExpire(); } NAV.tab = el.dataset.k; NAV.stack = []; render(); },
   back: () => back(),
   start: () => { if (S && S.profile && !S.profile.hint1 && S.profile.onboarded) { S.profile.hint1 = true; persist('jd/meta'); const c = document.getElementById('coach'); if (c) c.remove(); } openStart(); },
-  resume: () => openWk(),
+  resume: el => growFrom(el, openWk),
   weigh: el => openWeighIn(el.dataset.k || today()),
   viewDay: el => setViewDay(el.dataset.k || null),
   logDay: el => startWorkout(el.dataset.id || null, el.dataset.k),
@@ -7170,7 +7187,7 @@ const ACT = {
   prog: el => { NAV.tab = 'progress'; NAV.stack = []; NAV.prog = el.dataset.k; render(); },
   range: el => { NAV.range = el.dataset.k; rerender(); },
   irange: el => { NAV.irange = el.dataset.k; rerender(); },
-  startSplit: el => startWorkout(el.dataset.id),
+  startSplit: el => growFrom(el, () => startWorkout(el.dataset.id)),
   day: el => setViewDay(el.dataset.k || null),
   wkDay: () => openWkDay(),
   openSplit: el => go({ v: 'split', id: el.dataset.id }),
@@ -7251,7 +7268,8 @@ const ACT = {
   sameLast: el => sameAsLast(+el.dataset.e),
   kgPadSet: el => { UI.kgPad = el.dataset.k === '1'; lsSave(); },
   textSize: el => { const v = +el.dataset.k; if (!TEXT_SIZES.some(([x]) => x === v)) return; if (v === 1) delete S.profile.ts; else S.profile.ts = v; persist('jd/meta'); applyTextSize(); rerender(); },
-  finish: () => {
+  finish: (el, ev) => {
+    if (el && el.classList && el.classList.contains('hold') && ev && ev.detail) { if (Date.now() - HOLD_AT > 1000) toast('Hold the button to finish', 2000); return; } // a tap alone can't end the workout by accident
     const work = A.ex.flatMap(e => e.sets.filter(s => s.t !== 'warm')), left = work.filter(s => !s.done).length;
     const go = () => { A.view = 'summary'; touchA(); };
     if (left && work.length - left > 0) confirmSheet({ title: `${plural(left, 'set')} left. Finish anyway?`, body: 'Sets you didn’t tick off aren’t saved. You can keep going instead.', ok: 'Finish workout', onOk: go });
@@ -7380,7 +7398,7 @@ const ACT = {
     if (el.dataset.v === 'f' && idWhere(k) !== 'f' && !ID_FIELDS.some(([x]) => x !== k && spot(x) === spot(k) && idWhere(x) === 'f') && new Set(ID_FIELDS.filter(([x]) => !ID_FIXED.includes(x) && x !== k && idWhere(x) === 'f').map(([x]) => spot(x))).size >= ID_FRONT_MAX) return toast(`The front fits ${ID_FRONT_MAX}. Move one to the back first.`);
     const o = S.profile.id = { ...(S.profile.id || {}) }; o.w = { ...(o.w || {}), [el.dataset.k]: el.dataset.v }; persist('jd/meta'); rerender(); idSync(); },
   idTog: el => { const k = el.dataset.k, o = S.profile.id = { ...(S.profile.id || {}) }; o.f = { ...(o.f || {}), [k]: !idOn(k) }; persist('jd/meta'); rerender(); },
-  idCopy: () => { try { navigator.clipboard.writeText(idCode(ID_CODE)).then(() => toast('Code copied'), () => toast(idCode(ID_CODE))); } catch (e) { toast(idCode(ID_CODE)); } },
+  idCopy: el => { try { navigator.clipboard.writeText(idCode(ID_CODE)).then(() => copiedBtn(el), () => toast(idCode(ID_CODE))); } catch (e) { toast(idCode(ID_CODE)); } },
   friendAdd: () => friendAdd(),
   friendOpen: el => friendOpen(el.dataset.k),
   frRefresh: () => frRefresh(),
@@ -7414,8 +7432,17 @@ document.addEventListener('click', ev => {
   // no double runs on a double tap: a re-render swaps the button for a new node, so compare what it does, not the node
   const now = Date.now(), key = JSON.stringify({ ...el.dataset }); if (key === tapEl && now - tapAt < 350 && el.dataset.a !== 'rest') { ev.preventDefault(); return; } tapEl = key; tapAt = now;
   // Slow actions (sending a request, a nudge…) keep their button off until they finish, so a second tap can't send twice.
+  const was = el.classList.contains('xsw') ? el.classList.contains('on') : null;
   const f = ACT[el.dataset.a]; if (f) { ev.preventDefault(); const r = f(el, ev); if (r && typeof r.finally === 'function') { el.disabled = true; r.finally(() => { el.disabled = false; }); } }
+  if (was != null) swBounce(key, was);
 });
+// Switches land with a small overshoot. Most toggles re-render the page, so the new switch is found again by what it does and animated from the old side.
+function swBounce(key, was) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const n = [...document.querySelectorAll('.xsw')].find(x => JSON.stringify({ ...x.dataset }) === key); if (!n || n.classList.contains('on') === was) return;
+  const [a, o, b] = was ? ['translateX(20px)', 'translateX(-1.5px)', 'none'] : ['none', 'translateX(22.5px)', 'translateX(20px)'];
+  try { n.animate([{ transform: a }, { transform: o, offset: .7 }, { transform: b }], { duration: 300, easing: 'ease-out', pseudoElement: '::after' }); } catch (e) {}
+}
 let tapEl = null, tapAt = 0;
 const IN = {
   cmpDate: el => { if (/^\d{4}-\d{2}-\d{2}$/.test(el.value) && el.value < today()) { NAV.stack[NAV.stack.length - 1].d = el.value; rerender(); } },
@@ -7482,15 +7509,15 @@ document.addEventListener('touchstart', e => {
   if (row && !row.classList.contains('sw-open')) lpT = setTimeout(() => { lpAt = Date.now(); sw = null; const [, ei, si] = row.id.split('-').map(Number); copyDown(ei, si); }, 550);
   if (row && row.classList.contains('sw-open')) sw = null;
   else if (row && !e.target.closest('.cell, button')) sw = { kind: 'set', el: row, x: t.clientX, y: t.clientY, dx: 0 };
-  else if (t.clientX < 24 && NAV.stack.length && !SHEETS.length && !(A && A.open) && e.target.closest('#screen')) sw = { kind: 'back', x: t.clientX, y: t.clientY, dx: 0 };
+  else if (t.clientX < 40 && !SHEETS.length && (A && A.open ? e.target.closest('#wk') : NAV.stack.length && e.target.closest('#screen'))) sw = { kind: 'back', el: A && A.open ? $('#wk') : $('#screen'), x: t.clientX, y: t.clientY, dx: 0, lx: t.clientX, lt: e.timeStamp, v: 0 };
   else sw = null;
 }, { passive: true });
 document.addEventListener('touchmove', e => {
   if (lpT) { const t0 = e.touches[0]; if (!sw || Math.abs(t0.clientX - sw.x) > 8 || Math.abs(t0.clientY - sw.y) > 8) { clearTimeout(lpT); lpT = 0; } }
   if (!sw) return; const t = e.touches[0]; sw.dx = t.clientX - sw.x; const dy = Math.abs(t.clientY - sw.y);
-  if (dy > 30 && Math.abs(sw.dx) < dy) { if (sw.el) sw.el.style.transform = ''; sw = null; return; }
+  if (dy > 30 && Math.abs(sw.dx) < dy) { if (sw.kind === 'back') backSnap(sw, false); else if (sw.el) sw.el.style.transform = ''; sw = null; return; }
   if (sw.kind === 'set') { sw.el.style.transition = 'none'; sw.el.style.transform = `translateX(${sw.dx > 0 ? Math.min(90, sw.dx) : sw.el.querySelector('.set-del') ? sw.dx : 0}px)`; }
-  if (sw.kind === 'back' && sw.dx > 0) { const sc = $('#screen'); sc.style.transition = 'none'; sc.style.transform = `translateX(${Math.min(120, sw.dx * 0.6)}px)`; }
+  if (sw.kind === 'back') backDrag(sw, t, e.timeStamp);
 }, { passive: true });
 document.addEventListener('touchend', () => {
   clearTimeout(lpT); lpT = 0;
@@ -7502,11 +7529,35 @@ document.addEventListener('touchend', () => {
     if (del && s0.dx < -s0.el.offsetWidth * 0.55) { s0.el.style.transform = 'translateX(-100%)'; setTimeout(() => del.click(), 180); }
     else if (del && s0.dx < -50) { s0.el.classList.add('sw-open'); }
     else if (s0.dx > 70) { const [, ei, si] = s0.el.id.split('-').map(Number); if (A && A.ex[ei] && A.ex[ei].sets[si] && !A.ex[ei].sets[si].done) logSet(ei, si); } // swipe right only logs, never un-logs
-  } else {
-    const sc = $('#screen'); sc.style.transition = 'transform .2s ease'; sc.style.transform = '';
-    if (s0.dx > 90) back();
-  }
+  } else backSnap(s0, s0.dx > s0.el.offsetWidth * 0.35 || (s0.v > 0.45 && s0.dx > 24));
 });
+
+// Hold-to-finish: the button fills under the thumb, the action runs when it's full. Keyboard Enter still works (click with detail 0).
+let HOLD_T = 0, HOLD_AT = 0;
+const holdOff = () => { clearTimeout(HOLD_T); document.querySelectorAll('.holding').forEach(b => b.classList.remove('holding')); };
+document.addEventListener('pointerdown', e => { const b = e.target.closest('.hold'); if (!b || b.disabled) return; holdOff(); b.classList.add('holding'); HOLD_T = setTimeout(() => { b.classList.remove('holding'); HOLD_AT = Date.now(); buzz(20); const f = ACT[b.dataset.a]; if (f) f(b, {}); }, 650); });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, holdOff));
+
+// Swipe back: the page follows the finger and the page before it slides in underneath; a flick counts too.
+function underHTML() { const st = NAV.stack; NAV.stack = st.slice(0, -1); try { return resolveVars(viewHTML(NAV.stack[NAV.stack.length - 1])); } catch (e) { return ''; } finally { NAV.stack = st; } }
+function backDrag(s, t, ts) {
+  const d = Math.max(0, s.dx), w = s.el.offsetWidth || 1, k = d / w;
+  if (ts > s.lt) { s.v = (t.clientX - s.lx) / (ts - s.lt); s.lx = t.clientX; s.lt = ts; }
+  if (!s.u && d > 6 && s.el.id === 'screen') { s.u = document.createElement('div'); s.u.id = 'under'; s.u.setAttribute('aria-hidden', 'true'); s.u.innerHTML = underHTML(); s.el.before(s.u); }
+  s.el.style.transition = 'none'; s.el.style.transform = `translateX(${d}px)`; s.el.classList.add('sw-back');
+  if (s.u) { s.u.style.transition = 'none'; s.u.style.transform = `translateX(${(k - 1) * 30}%)`; s.u.style.opacity = .35 + .65 * k; }
+}
+function backSnap(s, go) {
+  const el = s.el, u = s.u, ease = 'transform .22s var(--ease), opacity .22s var(--ease)';
+  el.style.transition = ease; if (u) u.style.transition = ease;
+  if (go) { el.style.transform = `translateX(${el.offsetWidth}px)`; if (u) { u.style.transform = 'none'; u.style.opacity = 1; } }
+  else { el.style.transform = ''; el.style.opacity = ''; if (u) { u.style.transform = 'translateX(-30%)'; u.style.opacity = .35; } }
+  setTimeout(() => {
+    if (go) { el.style.transition = 'none'; if (el.id === 'wk') minimizeWk(); else { NAV.keepScroll = false; back(); } }
+    el.style.transform = ''; el.style.opacity = ''; el.classList.remove('sw-back'); if (u) u.remove();
+    requestAnimationFrame(() => { el.style.transition = ''; });
+  }, 230);
+}
 
 // ---------- boot ----------
 // ---------- Feedback and account deletion ----------
@@ -7617,9 +7668,9 @@ function openDeleteAccount() {
     <p class="m0 f15">This permanently deletes your account and everything in it: workouts, weights, steps, splits, measurements and photos. It can’t be undone.</p>
     <p class="m0 cap">Want a copy first? Use Settings → Your data → Export backup.</p>
     <div class="field"><label for="da-t">Type DELETE to confirm</label><input class="input" id="da-t" autocomplete="off" autocapitalize="characters"></div>
-    <button class="btn block danger-fill" id="da-go" disabled>Delete my account</button><button class="btn ghost block" data-a="closeSheet">Cancel</button></div>`, { label: 'Delete account', mount: b => {
+    <button class="btn block danger-fill" id="da-go" disabled>Type DELETE first</button><button class="btn ghost block" data-a="closeSheet">Cancel</button></div>`, { label: 'Delete account', mount: b => {
     const go = b.querySelector('#da-go');
-    b.querySelector('#da-t').oninput = e => { go.disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; };
+    b.querySelector('#da-t').oninput = e => { go.disabled = e.target.value.trim().toUpperCase() !== 'DELETE'; go.textContent = go.disabled ? 'Type DELETE first' : 'Delete my account'; };
     go.onclick = async () => {
       go.disabled = true; go.textContent = 'Deleting…';
       try {
