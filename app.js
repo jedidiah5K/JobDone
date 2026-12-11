@@ -1078,6 +1078,14 @@ function gymTaken(name, rows, types, sameMuscle = []) {
 }
 // gym-builder:end
 
+// Usual machines per chain (Job, 11 Dec): a starting list for the first person at a branch, ticked already, so they only untick what isn't there.
+// Typical kits, not checked branch by branch. Others only see a machine once 2 people confirm it (gymUsable), so a wrong guess stays private.
+const KIT_FULL = ['dumbbells', 'barbell', 'bench_press', 'squat_rack', 'smith_machine', 'cable_stack', 'lat_pulldown', 'seated_row', 'chest_press_machine', 'pec_dec', 'shoulder_press_machine', 'leg_press', 'leg_extension', 'seated_leg_curl', 'hip_adduction', 'standing_calf', 'preacher_curl', 'assisted_pullup'];
+const KIT_BIG = [...KIT_FULL, 'incline_press_machine', 'hack_squat', 'lying_leg_curl', 'seated_calf', 'row_machine', 't_bar_row', 'lateral_raise_machine', 'back_extension', 'ez_bar'];
+const KIT_SMALL = ['dumbbells', 'barbell', 'bench_press', 'squat_rack', 'smith_machine', 'cable_stack', 'lat_pulldown', 'seated_row', 'chest_press_machine', 'leg_press', 'leg_extension', 'seated_leg_curl'];
+const KIT_PF = ['dumbbells', 'smith_machine', 'cable_stack', 'lat_pulldown', 'seated_row', 'chest_press_machine', 'pec_dec', 'shoulder_press_machine', 'leg_press', 'leg_extension', 'seated_leg_curl', 'hip_adduction', 'standing_calf', 'assisted_pullup', 'ab_crunch_machine', 'back_extension'];
+const GYM_CHAINS = ['Anytime Fitness', 'Fitness First', "Gold's Gym", 'Snap Fitness', 'Celebrity Fitness', 'Planet Fitness', '24 Hour Fitness', 'PureGym', 'Jetts Fitness', 'Crunch Fitness', 'World Gym', 'Evolve'];
+const chainKit = brand => { const b = String(brand || '').toLowerCase(); return b === 'club pilates' ? [] : b === 'planet fitness' ? KIT_PF : /^(activesg gym|jetts fitness|snap fitness|anytime fitness|the gym group|puregym|basic-fit|mcfit|fitness park)$/.test(b) ? KIT_FULL : /^(gold's gym|equinox|virgin active|fitness first|celebrity fitness|24 hour fitness|la fitness|crunch fitness|world gym|eos fitness|chuze fitness|genesis health clubs|evolve|ufit|ritual gym|pure fitness|fitness time|jd gyms|gymm boxx)$/.test(b) ? KIT_BIG : null; };
 const GYM_GENERIC = ['dumbbells', 'cable_stack', 'smith_machine', 'leg_press', 'leg_extension', 'seated_leg_curl', 'lat_pulldown', 'seated_row', 'pec_dec', 'shoulder_press_machine', 'preacher_curl', 'standing_calf'];
 let GYM = (() => { try { return JSON.parse(localStorage.getItem('jd-gym')) || {}; } catch (e) { return {}; } })();
 const gymSave = () => { try { localStorage.setItem('jd-gym', JSON.stringify(GYM)); } catch (e) {} };
@@ -1104,10 +1112,20 @@ function gymRefresh(force) {
       GYM.types && GYM.types.length && !force ? GYM.types : SB.from('jobdone_equipment_types').select('key,name,nicknames,lifts,sort').order('sort').then(r => { if (r.error) throw r.error; return r.data; }),
       gymRpc('jobdone_gym_mine')]);
     GYM.types = types; GYM.mine = mine || []; // never null, or Today asks again on every redraw
+    if (S.profile.gymWant && !GYM.mine.length) { const g = await gymWantJoin(S.profile.gymWant); delete S.profile.gymWant; persist('jd/meta'); if (g) { S.profile.gymAt = g; GYM.mine = await gymRpc('jobdone_gym_mine') || []; } }
     const c = gymCur(); if (c) GYM.eq = { ...(GYM.eq || {}), [c.gym_id]: await gymRpc('jobdone_gym_equipment_list', { g: c.gym_id }) };
     GYM.at = Date.now(); GYM.failAt = 0; gymSave();
   })().catch(() => { GYM.failAt = Date.now(); }).finally(() => { gymBusy = null; if (ready) rerender(); });
   return gymBusy;
+}
+// The gym picked in the intro: join that branch if it exists, otherwise add it. Same calls as Find your gym.
+async function gymWantJoin(w) {
+  try {
+    const rows = await gymRpc('jobdone_gym_search', { q: w.b }) || [], same = x => String(x || '').trim().toLowerCase();
+    const br = rows.filter(r => same(r.brand) === same(w.b) && !!r.independent === !!w.ind), hit = br.find(r => r.gym_id && same(r.branch) === same(w.a));
+    if (hit) { await gymRpc('jobdone_gym_join', { g: hit.gym_id }); return hit.gym_id; }
+    return await gymRpc('jobdone_gym_add_branch', { p_brand: br.length ? br[0].brand_id : null, p_branch: w.a, p_name: br.length ? null : w.b });
+  } catch (e) { return null; }
 }
 async function gymLoadEq(g) { GYM.eq = { ...(GYM.eq || {}), [g]: await gymRpc('jobdone_gym_equipment_list', { g }) }; gymSave(); }
 const gymBeta = '<span class="pill gym-beta">Beta</span>';
@@ -1155,10 +1173,10 @@ function viewGym() {
 // A brand-new branch starts from what most of the chain's other branches have (or a general list).
 function gymStarterHTML(c) {
   const st = GYM.starter && GYM.starter[c.gym_id];
-  if (!st) { gymRpc('jobdone_gym_starter', { g: c.gym_id }).then(k => { GYM.starter = { ...(GYM.starter || {}), [c.gym_id]: k && k.length ? k : GYM_GENERIC }; rerender(); }).catch(() => { GYM.starter = { ...(GYM.starter || {}), [c.gym_id]: GYM_GENERIC }; rerender(); }); return ''; }
-  const fromBrand = st !== GYM_GENERIC;
-  return `<div class="card"><div class="eyebrow mb1">${fromBrand ? 'Usually at ' + esc(c.brand) : 'Most gyms have these'}</div><div class="cap mb1">Tick what you can see. It takes a minute and helps everyone here.</div>
-    <div class="list" id="gym-st">${st.map(k => `<label class="li"><div class="grow"><div class="t">${esc((gymType(k) || { name: k }).name)}</div></div><input type="checkbox" class="cbox" value="${esc(k)}"></label>`).join('')}</div>
+  if (!st) { gymRpc('jobdone_gym_starter', { g: c.gym_id }).then(k => { GYM.starter = { ...(GYM.starter || {}), [c.gym_id]: k && k.length ? k : chainKit(c.brand) || GYM_GENERIC }; rerender(); }).catch(() => { GYM.starter = { ...(GYM.starter || {}), [c.gym_id]: chainKit(c.brand) || GYM_GENERIC }; rerender(); }); return ''; }
+  const fromBrand = st !== GYM_GENERIC, ks = st.filter(k => !GYM.types || !GYM.types.length || gymType(k)); if (!ks.length) return '';
+  return `<div class="card"><div class="eyebrow mb1">${fromBrand ? 'Usually at ' + esc(c.brand) : 'Most gyms have these'}</div><div class="cap mb1">${fromBrand ? 'Untick anything your branch doesn’t have, then save.' : 'Tick what you can see. It takes a minute and helps everyone here.'}</div>
+    <div class="list" id="gym-st">${ks.map(k => `<label class="li"><div class="grow"><div class="t">${esc((gymType(k) || { name: k }).name)}</div></div><input type="checkbox" class="cbox" value="${esc(k)}" ${fromBrand ? 'checked' : ''}></label>`).join('')}</div>
     <button class="btn block primary mt2" data-a="gymStarterSave">Save the ticked machines</button></div>`;
 }
 
@@ -1386,9 +1404,10 @@ function tourAuto() {
 // What's new (Job, 5 Nov): after an update, people who already train with the app get one sheet listing what changed.
 // Shown once per account (saved in the profile, so it syncs). Brand-new accounts skip it; they get the tour instead.
 // To announce the next update: change NEWS_ID and the NEWS lines.
-const NEWS_ID = '2026-12-v261';
+const NEWS_ID = '2026-12-v264';
 // Only the big things (Job, 15 Nov): a long list nobody reads.
 const NEWS = [
+  ['Your gym, faster', 'Pick your gym chain and the usual machines come ticked. Untick what your branch doesn’t have and save. New members can pick their gym while setting up, or skip it if they train at home.'],
   ['Smoother moves', 'Swipe in from the left edge and the page follows your finger, with the page before it sliding in underneath. A quick flick works too, and it also takes you out of a workout. Hold Finish to end a workout, so a stray tap can’t. Copy buttons say Copied, greyed-out buttons say what they need, and the Android back button steps back a page.'],
   ['64 new exercises', 'The library has 64 more lifts, each with a how-to. New groups for Traps, Lower back and Full body, and Kettlebell and Band in the equipment filter. Repeat names like Pec Deck are tucked away, and searching for them finds the main lift.'],
   ['Me, tidied', 'Me opens on your card. Everything below it is evenly spaced, the Boulder card is cleaner, and every box in the app now has the same look as the cards. The tab icons are the same size too.'],
@@ -6666,10 +6685,10 @@ TEMPLATES.pplul.s = [...TEMPLATES.ppl.s, ...TEMPLATES.ul.s];
 // First sign-in for new people: a short, required intro (Job, 15 Oct). Home Screen first, then what Job’s Done does,
 // then the few things it needs: you, your goal, your experience, a look, a plan.
 let OB = null;
-const OB_NAMES = { hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'Your weight', unit: 'Units', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
+const OB_NAMES = { gymat: 'Your gym', hook: 'Start', gender: 'About you', why: 'Your reason', block: 'What gets in the way', account: 'Save your plan', move: 'Moving from another app', tour: 'What you get', try: 'Try it', you: 'Your weight', unit: 'Units', goal: 'Your goal', days: 'Training days', exp: 'Experience', where: 'Where you train', theme: 'Your look', prefs: 'Sounds and alerts', train: 'Training defaults', plan: 'Your plan' };
 // Nov 2026 (Job): open with the problem, ask, build the plan, and ask for the account last. Signed-in people (tester, an account with no data yet) skip the account step.
 const obNeedAccount = () => HOSTED && !USER && !DEMO;
-const obSteps = () => ['hook', 'gender', 'goal', 'why', 'days', 'exp', 'where', 'block', 'unit', 'you', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
+const obSteps = () => ['hook', 'gender', 'goal', 'why', 'days', 'exp', 'where', ...(OB && (OB.where || 'gym') === 'gym' ? ['gymat'] : []), 'block', 'unit', 'you', 'train', 'plan', 'try', 'theme', 'prefs', ...(obNeedAccount() ? ['account'] : [])];
 let OB_STEPS = []; // set by renderWelcomePublic; moving from another app is part of the plan step
 const OB_BLOCK = { next: ['Not knowing what to do next', 'Every set shows the weight and reps to beat', 'Targets on every set'], progress: ['Not seeing progress', 'PRs and charts show each lift going up', 'PRs and charts for every lift'], habit: ['Showing up every week', 'A weekly goal, streaks and friends who see you train', 'A weekly goal and streaks'], start: ['Not sure where to start', 'A plan built for your days and experience', 'A plan you can start today'] };
 // The answers live on this phone until the account exists, so closing Safari halfway doesn't lose them.
@@ -6684,6 +6703,7 @@ function obClean(o) {
   if (r.unit !== 'lb') r.unit = 'kg'; if (!OB_GOALS[r.goal]) r.goal = null; if (!OB_WHY[r.why]) r.why = null; if (!OB_EXP[r.exp]) r.exp = 'some';
   if (!OB_BLOCK[r.block]) r.block = null; if (!OB_GENDER.some(([g]) => g === r.gender)) r.gender = null; if (!OB_DAYS[r.days - 1]) r.days = null;
   if (!(typeof r.where === 'string' && (r.where === 'gym' || ROUTINES[r.where]))) r.where = null; if (!THEMES.some(t => t.k === r.theme)) r.theme = d.theme;
+  if (!(r.gymB === 'other' || GYM_CHAINS.includes(r.gymB))) r.gymB = null; for (const k of ['gymA', 'gymN']) r[k] = typeof r[k] === 'string' ? r[k].slice(0, 60) : '';
   for (const k of ['name', 'w', 'gw', 'h']) r[k] = typeof r[k] === 'string' ? r[k].slice(0, k === 'name' ? 40 : 8) : '';
   const keep = OB; OB = r; try { if (r.plan && !obPlanList().some(([k]) => k === r.plan)) r.plan = null; } catch (e) { r.plan = null; } OB = keep;
   return r;
@@ -6840,6 +6860,10 @@ function obBody(k) {
     ${t ? `<div class="ob-try-r" role="status"><span class="cap">Rest</span><b class="num">2:00</b></div>` : ''}
     ${t >= 3 ? `<div class="ob-try-n"><span class="eyebrow">Next time</span><b class="num">${kg + step} ${u} × ${lo}</b><span class="cap">You hit ${hi} reps on every set, so the weight goes up.</span></div>` : ''}</div>`;
   }
+  if (k === 'gymat') return `<h1 class="ob-t">Which gym do you go to?</h1><p class="sec ob-s">We’ll load the machines it usually has, so your workouts fit your gym. You can fix the list later.</p>
+    <div class="field"><label for="ob-gb">Gym</label><select class="input" id="ob-gb"><option value="">Pick your gym</option>${GYM_CHAINS.map(c => `<option ${OB.gymB === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="other" ${OB.gymB === 'other' ? 'selected' : ''}>Another gym</option></select></div>
+    ${OB.gymB === 'other' ? `<div class="field"><label for="ob-gn">Gym name</label><input class="input" id="ob-gn" maxlength="60" autocomplete="off" value="${esc(OB.gymN || '')}" placeholder="e.g. Iron Temple"></div>` : ''}
+    ${OB.gymB ? `<div class="field"><label for="ob-ga">Area or branch</label><input class="input" id="ob-ga" maxlength="60" autocomplete="off" value="${esc(OB.gymA || '')}" placeholder="e.g. Bonifacio Global City"></div>` : ''}`;
   if (k === 'block') return `<h1 class="ob-t">What gets in the way most?</h1><p class="sec ob-s">Pick the one that sounds most like you.</p>
     <div class="tmpl">${Object.entries(OB_BLOCK).map(([b, [n, d]]) => `<button data-block="${b}" class="${OB.block === b ? 'on' : ''}"><b>${n}</b><span>${d}</span></button>`).join('')}</div>`;
   if (k === 'account') return `<h1 class="ob-t">Save your plan</h1><p class="sec ob-s">Your plan is ready. Create your account so it and every set you log are saved, on any phone you sign in on.</p>
@@ -6927,20 +6951,20 @@ async function obAccount(err) {
 }
 let obAt = 0, obAtStep = -1;
 function renderWelcomePublic() {
-  OB_STEPS = obSteps();
   if (!OB) OB = obLoad() || obFresh();
+  OB_STEPS = obSteps(); // after OB loads: the gym step only shows for gym-goers
   OB.step = Math.min(OB.step, OB_STEPS.length - 1); obSave();
   if (OB.step !== obAtStep) { obAtStep = OB.step; obAt = Date.now(); }
   const k = OB_STEPS[OB.step], last = OB.step === OB_STEPS.length - 1;
   if (k === 'theme') { document.documentElement.classList.remove('ob-on'); applyTheme(OB.theme); } else { document.documentElement.classList.add('ob-on'); document.documentElement.dataset.theme = 'mono'; delete document.documentElement.dataset.tod; }
   const next = k === 'hook' ? 'Build my plan' : k === 'tour' ? 'Next' : k === 'account' ? 'Save my plan' : last ? 'Start training' : 'Continue';
   // The second button keeps its space on every step so the main one never moves (Continue in the same spot).
-  const alt = k === 'hook' && obNeedAccount() ? '<button class="self-c link" id="ob-have">I already have an account</button>' : k === 'account' ? '<button class="self-c link" id="ob-skip">Not now, keep it on this phone</button>' : '<button class="self-c link" tabindex="-1" aria-hidden="true" style="visibility:hidden">I already have an account</button>';
+  const alt = k === 'hook' && obNeedAccount() ? '<button class="self-c link" id="ob-have">I already have an account</button>' : k === 'account' ? '<button class="self-c link" id="ob-skip">Not now, keep it on this phone</button>' : k === 'gymat' ? '<button class="self-c link" id="ob-gskip">Skip, I train at home</button>' : '<button class="self-c link" tabindex="-1" aria-hidden="true" style="visibility:hidden">I already have an account</button>';
   $('#app').innerHTML = `<main id="screen" class="ob"><div class="ob-top"><button class="back ${OB.step ? '' : 'hide'}" id="ob-back" aria-label="Back">${I.left}</button><div class="ob-prog"><i style="width:${(OB.step + 1) / OB_STEPS.length * 100}%"></i></div></div>
     <div class="ob-body stack${OB.dir ? (OB.dir > 0 ? ' ob-in' : ' ob-in-back') : ''}" data-k="${k}"><div class="ob-eb">Step ${OB.step + 1} of ${OB_STEPS.length} · ${OB_NAMES[k]}</div>${obBody(k)}</div>
     <div class="ob-foot"><div class="ob-err cap" id="ob-err"></div><button class="mh52 f17 btn primary block" id="ob-next">${next}</button>${alt}</div></main>`;
   const q = x => $('#app').querySelector(x), qa = x => $('#app').querySelectorAll(x);
-  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; for (const [id, key] of [['#ob-name', 'name'], ['#ob-w', 'w'], ['#ob-gw', 'gw']]) { const v = f(id); if (v != null) OB[key] = v; } };
+  const keep = () => { const f = id => { const e = q(id); return e ? e.value.trim() : null; }; for (const [id, key] of [['#ob-name', 'name'], ['#ob-w', 'w'], ['#ob-gw', 'gw'], ['#ob-ga', 'gymA'], ['#ob-gn', 'gymN']]) { const v = f(id); if (v != null) OB[key] = v; } };
   const go = d => { keep(); OB.step = Math.max(0, Math.min(OB_STEPS.length - 1, OB.step + d)); OB.dir = d; renderWelcomePublic(); OB.dir = 0; const sc = $('#screen'); if (sc) sc.scrollTop = 0;
     // Nov 2026: a short "building your plan" moment between the questions and the plan, the first time only.
     if (d > 0 && OB_STEPS[OB.step] === 'plan' && !OB.built) { OB.built = true; obBuilding(); } };
@@ -6958,6 +6982,8 @@ function renderWelcomePublic() {
   qa('[data-goal]').forEach(b => b.onclick = () => { OB.goal = b.dataset.goal; if (OB.goal === 'strength' && OB.exp !== 'new') OB.exp = 'pro'; renderWelcomePublic(); pickGo(); });
   qa('[data-days]').forEach(b => b.onclick = () => { OB.days = +b.dataset.days; OB.plan = null; renderWelcomePublic(); pickGo(); });
   qa('[data-exp]').forEach(b => b.onclick = () => { OB.exp = b.dataset.exp; OB.plan = null; renderWelcomePublic(); pickGo(); });
+  { const gb = q('#ob-gb'); if (gb) gb.onchange = () => { keep(); OB.gymB = gb.value || null; renderWelcomePublic(); const f = q(OB.gymB === 'other' ? '#ob-gn' : '#ob-ga'); if (f) f.focus(); }; }
+  { const gs = q('#ob-gskip'); if (gs) gs.onclick = () => { OB.gymB = null; go(1); }; }
   qa('[data-where]').forEach(b => b.onclick = () => { OB.where = b.dataset.where; OB.plan = null; renderWelcomePublic(); });
   qa('[data-th]').forEach(b => b.onclick = () => { OB.theme = b.dataset.th; const y = $('#screen') ? $('#screen').scrollTop : 0; renderWelcomePublic(); if ($('#screen')) $('#screen').scrollTop = y; });
   qa('[data-rr]').forEach(el => el.onchange = () => { OB.prefs[el.dataset.rr === '0' ? 'repLo' : 'repHi'] = +el.value || null; fixRR(OB.prefs, 'repLo', 'repHi'); renderWelcomePublic(); });
@@ -6977,6 +7003,8 @@ function renderWelcomePublic() {
     if (k === 'tour' && tr && Math.round(tr.scrollLeft / tr.clientWidth) < tr.children.length - 1) { tr.scrollBy({ left: tr.clientWidth, behavior: smooth() }); return; }
     if (k === 'days' && !OB.days) return err('Pick how often you plan to train.');
     if (k === 'prefs' && OB.prefs.push && HOSTED && pushReady() && !(window.Notification && Notification.permission === 'granted')) { obPushAsk().then(ok => { if (!ok) OB.prefs.push = false; go(1); }); return; }
+    if (k === 'gymat' && OB.gymB === 'other' && (OB.gymN || '').length < 2) return err('Type your gym’s name, or skip.');
+    if (k === 'gymat' && OB.gymB && (OB.gymA || '').length < 2) return err('Add the area or branch, or skip.');
     if (k === 'block' && !OB.block) return err('Pick the one that fits best.');
     if (k === 'gender' && !OB.gender) return err('Pick one. “Prefer not to say” is fine.');
     if (k === 'goal' && !OB.goal) return err('Pick your main goal.');
@@ -6993,6 +7021,7 @@ function obFinish() {
   const p = S.profile, num = x => { const v = parseFloat(x); return isNaN(v) ? null : v; };
   p.name = (OB.name || '').slice(0, 40); p.unit = OB.unit; p.weeklyTarget = OB.days || 3; p.goal = OB.goal; p.gender = OB.gender || null; p.why = OB.why || null; p.exp = OB.exp; p.theme = OB.theme; p.cliffs1 = true; p.onboarded = today();
   const fresh = !!OB.ready; if (isStandalone() || fresh) p.a2hs = today(); p.block = OB.block || null;
+  if ((OB.where || 'gym') === 'gym' && OB.gymB && (OB.gymA || '').length >= 2) p.gymWant = { b: OB.gymB === 'other' ? OB.gymN : OB.gymB, a: OB.gymA, ind: OB.gymB === 'other' }; // joined once there's an account (gymRefresh)
   try { localStorage.removeItem('jd-ob'); } catch (e) {}
   if (fresh && pf0(OB).push && window.Notification && Notification.permission === 'granted') setTimeout(() => pushOn(), 1500);
   if ((fresh || isGuest()) && HOSTED && !isStandalone()) setTimeout(() => openInstallGuide(true), 300); // plan is saved now, so opening from the icon and signing in loses nothing
