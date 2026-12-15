@@ -623,6 +623,7 @@ input[type=date].input::-webkit-date-and-time-value { text-align: left; margin: 
 .ph { padding: 0; border: 0; background: none; text-align: left; }
 .ph img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: var(--r1); display: block; }
 .ph span { font-size: calc(11px * var(--ts, 1)); color: var(--text2); }
+.ph-one { width: 100%; max-height: 40vh; object-fit: contain; border-radius: var(--r1); display: block; }
 
 /* ============ Add to Home Screen guide ============ */
 .a2-hero { display: flex; align-items: center; gap: var(--s4); }

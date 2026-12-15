@@ -5632,17 +5632,62 @@ async function openPhotos() {
       const ks = Object.keys(PHOTOS).sort(), first = ks[0], last = ks[ks.length - 1];
       b.querySelector('#ph-body').innerHTML = !ks.length ? 'No photos yet.' : `${ks.length > 1 ? `<div class="ph-cmp"><figure><img src="${PHOTOS[first].img}" alt=""><figcaption>${esc(fmtDate(PHOTOS[first].d, { y: true }))}${PHOTOS[first].w ? ' · ' + bw(PHOTOS[first].w) + ' ' + U() : ''}</figcaption></figure><figure><img src="${PHOTOS[last].img}" alt=""><figcaption>${esc(fmtDate(PHOTOS[last].d, { y: true }))}${PHOTOS[last].w ? ' · ' + bw(PHOTOS[last].w) + ' ' + U() : ''}</figcaption></figure></div>` : ''}
         <div class="ph-grid">${ks.slice().reverse().map(k => `<button class="ph" data-ph="${k}"><img src="${PHOTOS[k].img}" alt="Photo from ${esc(fmtDate(PHOTOS[k].d))}"><span>${esc(fmtDate(PHOTOS[k].d))}</span></button>`).join('')}</div>`;
-      b.querySelectorAll('[data-ph]').forEach(x => x.onclick = () => { const k = x.dataset.ph; confirmSheet({ title: 'Delete this photo?', body: fmtDate(PHOTOS[k].d, { y: true }), ok: 'Delete', danger: true, key: false, onOk: async () => { try { await DB.doc('photos/' + k).delete(); delete PHOTOS[k]; draw(); toast('Photo deleted'); } catch (e) { toast('Couldn’t delete it. Check your connection and try again.'); } } }); });
+      b.querySelectorAll('[data-ph]').forEach(x => x.onclick = () => { const k = x.dataset.ph, p = PHOTOS[k];
+        const del = () => confirmSheet({ title: 'Delete this photo?', body: fmtDate(p.d, { y: true }), ok: 'Delete', danger: true, key: false, onOk: async () => { try { await DB.doc('photos/' + k).delete(); delete PHOTOS[k]; draw(); toast('Photo deleted'); } catch (e) { toast('Couldn’t delete it. Check your connection and try again.'); } } });
+        photoSheet(p, 'Save date', async d => {
+          if (d === p.d) return;
+          const lw = weightOn(d); let nk = d, i = 1; while (PHOTOS[nk]) nk = d + '-' + (++i);
+          const body = { ...p, d, w: lw ? lw.w : null }; await DB.doc('photos/' + nk).set(body); PHOTOS[nk] = body;
+          try { await DB.doc('photos/' + k).delete(); } catch (e) {} delete PHOTOS[k]; draw(); toast('Date changed');
+        }, del); });
     };
     try { await loadPhotos(); draw(); } catch (e) { b.querySelector('#ph-body').textContent = 'Couldn’t load photos. Check your connection.'; }
     b.querySelector('#ph-in').onchange = async ev => {
-      const f = ev.target.files && ev.target.files[0]; if (!f) return;
-      try { const img = await shrink(f), d = today(), lw = weightOn(d); let k = d, i = 1; while (PHOTOS && PHOTOS[k]) k = d + '-' + (++i);
-        const body = { img, d, w: lw ? lw.w : null }; await DB.doc('photos/' + k).set(body); PHOTOS = PHOTOS || {}; PHOTOS[k] = body; draw(); toast('Photo saved'); }
-      catch (e) { toast('Couldn’t save the photo. Check your connection and try again.'); }
-      ev.target.value = '';
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      let img, taken = null;
+      try { [img, taken] = await Promise.all([shrink(f), exifDate(f)]); } catch (e) { toast('Couldn’t open that photo'); return; }
+      photoSheet({ img, d: taken && taken <= today() ? taken : today() }, 'Save photo', async d => {
+        const lw = weightOn(d); let k = d, i = 1; while (PHOTOS && PHOTOS[k]) k = d + '-' + (++i);
+        const body = { img, d, w: lw ? lw.w : null }; await DB.doc('photos/' + k).set(body); PHOTOS = PHOTOS || {}; PHOTOS[k] = body; draw(); toast('Photo saved');
+      });
     };
   } });
+}
+// One photo with its date (Job, 15 Dec: a photo taken earlier but added today can carry the day it was taken).
+// The date starts on the day the camera wrote into the photo, when there is one. A saved photo can change its date or be deleted.
+function photoSheet(p, ok, onSave, onDel) {
+  const t = today(), sh = openSheet(`<div class="stack"><h2>${onDel ? 'Progress photo' : 'New photo'}</h2><img class="ph-one" src="${p.img}" alt="">
+    <div class="field"><label for="ph-d">Taken on</label><input class="input" type="date" id="ph-d" value="${p.d}" max="${t}"></div>
+    <button class="btn primary block" id="ph-ok">${ok}</button>${onDel ? '<button class="btn block ghost c-neg" id="ph-del">Delete photo</button>' : ''}</div>`, { label: onDel ? 'Progress photo' : 'New photo', over: true, mount: b => {
+    b.querySelector('#ph-ok').onclick = async ev => {
+      const d = b.querySelector('#ph-d').value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > t) { toast('Pick a day up to today'); return; }
+      ev.target.disabled = true;
+      try { await onSave(d); closeSheet(sh); } catch (e) { ev.target.disabled = false; toast('Couldn’t save the photo. Check your connection and try again.'); }
+    };
+    if (onDel) b.querySelector('#ph-del').onclick = () => { closeSheet(sh); onDel(); };
+  } });
+}
+// The date a photo was taken, from its EXIF (JPEG only; iPhone hands websites a JPEG copy). Null when there isn't one.
+async function exifDate(file) {
+  try {
+    const v = new DataView(await file.slice(0, 131072).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o + 4 < v.byteLength) {
+      const m = v.getUint16(o), len = v.getUint16(o + 2);
+      if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) { // "Exif"
+        const T = o + 10, le = v.getUint16(T) === 0x4949, u16 = x => v.getUint16(x, le), u32 = x => v.getUint32(x, le);
+        const tags = ifd => { const r = {}, n = u16(T + ifd); for (let i = 0; i < n; i++) { const e = T + ifd + 2 + i * 12; r[u16(e)] = u32(e + 8); } return r; };
+        const str = off => { let s = ''; for (let i = 0; i < 19; i++) s += String.fromCharCode(v.getUint8(T + off + i)); return s; };
+        const i0 = tags(u32(T + 4)), ex = i0[0x8769] ? tags(i0[0x8769]) : {}, at = ex[0x9003] || ex[0x9004] || i0[0x0132];
+        const mt = at && /^(\d{4}):(\d{2}):(\d{2})/.exec(str(at));
+        return mt && mt[1] > '1990' ? `${mt[1]}-${mt[2]}-${mt[3]}` : null;
+      }
+      if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break;
+      o += 2 + len;
+    }
+  } catch (e) {}
+  return null;
 }
 
 // ---------- plate loader ----------
